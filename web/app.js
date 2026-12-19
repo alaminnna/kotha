@@ -93,6 +93,7 @@
     queueHintTimerId: null,
     queueSwapTimerId: null,
     queueSlowTimerId: null,
+    nextRequeueFallbackTimer: null,
     matchTransitionTimer: null,
     connPillTimerId: null,
     unreadCount: 0,
@@ -737,7 +738,11 @@
         }
         break;
       case 'requeue':
+        clearTimeout(state.nextRequeueFallbackTimer);
+        state.nextRequeueFallbackTimer = null;
         if (evt.pass) state.queuePass = evt.pass;
+        stopQueueFeedback();
+        dom.queueCard.classList.remove('is-matched');
         transport.disconnect();
         startMatchmaking(true);
         break;
@@ -782,6 +787,8 @@
         flushOutboxNow();
         break;
       case 'partner_joined': {
+        clearTimeout(state.nextRequeueFallbackTimer);
+        state.nextRequeueFallbackTimer = null;
         stopQueueFeedback();
         dom.queueCard.classList.remove('is-matched');
         dom.queueTitle.textContent = 'Finding someone...';
@@ -1471,9 +1478,12 @@
   }
 
   function startMatchmaking(usePass = false) {
+    clearTimeout(state.nextRequeueFallbackTimer);
+    state.nextRequeueFallbackTimer = null;
     const activeBan = getActiveBan();
     if (activeBan) { renderBanOverlay(activeBan); return; }
     state.partnerConnected = false;
+    dom.queueCard.classList.remove('is-matched');
     clearReply(false);
     closeReactionPicker();
     soundEngine.queueEnter();
@@ -1518,22 +1528,36 @@
     haptics.trigger('send');
     state.nextCooldownUntil = Date.now() + CONFIG.LIMITS.NEXT_COOLDOWN_MS;
     if (transport.isOnWorker()) {
+      clearResumeStorage();
       resetChatMemory();
       state.partnerConnected = false;
+      dom.queueCard.classList.remove('is-matched');
       soundEngine.queueEnter();
       startQueueFeedback();
       switchView('queue');
       transport.send({ t: 'next' });
+      clearTimeout(state.nextRequeueFallbackTimer);
+      state.nextRequeueFallbackTimer = setTimeout(() => {
+        state.nextRequeueFallbackTimer = null;
+        if (state.view === 'queue' && !state.partnerConnected && !dom.queueCard.classList.contains('is-matched')) {
+          transport.disconnect();
+          startMatchmaking(true);
+        }
+      }, 1500);
       return;
     }
+    clearResumeStorage();
     transport.send({ t: 'next' });
     startMatchmaking(true);
   }
 
   function endChatToLanding() {
+    clearTimeout(state.nextRequeueFallbackTimer);
+    state.nextRequeueFallbackTimer = null;
     disarmNextConfirm();
     stopTypingSignal();
     stopQueueFeedback();
+    dom.queueCard.classList.remove('is-matched');
     transport.send({ t: 'leave' });
     transport.disconnect();
     state.partnerConnected = false;

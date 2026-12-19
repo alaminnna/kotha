@@ -673,6 +673,15 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<WorkerState>, ip_has
                             .await
                         {
                             current_room = Some(new_room);
+                        } else {
+                            // No instant local partner — immediately requeue to Hub so we match
+                            // any waiting user across all Workers with zero 2–3s stall.
+                            let mut q = state.local_queue.lock().await;
+                            if let Some(pos) = q.iter().position(|w| w.id == my_id) {
+                                q.remove(pos);
+                            }
+                            drop(q);
+                            state.send_requeue(&ip_hash, &tx);
                         }
                     }
 

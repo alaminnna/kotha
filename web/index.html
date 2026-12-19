@@ -335,16 +335,20 @@
       <!-- ==================== VIEW 3: SEARCHING / QUEUE ==================== -->
       <section class="view view-queue" id="view-queue" aria-labelledby="queue-title" hidden>
         <div class="queue-stage" id="queue-card" role="status" aria-live="polite">
-          <!-- Minimal organic dual-node animation -->
+          <!-- Minimal ambient ring + breathing core + smooth orbital dot -->
           <div class="pair-stage" aria-hidden="true">
             <span class="pair-ripple"></span>
             <span class="pair-ripple pair-ripple-2"></span>
-            <span class="pair-node pair-node-a"></span>
-            <span class="pair-node pair-node-b"></span>
+            <span class="pair-track"></span>
+            <span class="pair-orbit"><span class="pair-orbit-dot"></span></span>
+            <span class="pair-core"></span>
           </div>
 
           <h2 class="queue-title" id="queue-title">Finding someone...</h2>
           <p class="queue-meta" id="queue-meta">Connecting...</p>
+          <div class="queue-progress" aria-hidden="true">
+            <span class="queue-progress-bar"></span>
+          </div>
 
           <button type="button" class="btn btn-ghost queue-cancel-btn" id="queue-cancel-btn">
             <span>Cancel</span>
