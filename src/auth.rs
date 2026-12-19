@@ -8,6 +8,38 @@ type HmacSha256 = Hmac<Sha256>;
 pub const TOKEN_TTL_SECS: u64 = 20;
 /// Resume tokens stay valid for 1 hour so long chats survive mobile screen locks.
 pub const RESUME_TOKEN_TTL_SECS: u64 = 3600;
+/// Queue pass tokens allow a verified user to requeue without re-solving Turnstile.
+pub const QUEUE_PASS_TTL_SECS: u64 = 1800;
+
+pub fn sign_queue_pass(secret: &str, ip_hash: &str) -> String {
+    let expiry = now_unix_secs() + QUEUE_PASS_TTL_SECS;
+    let payload = format!("qpass:{expiry}:{ip_hash}");
+    let mut mac =
+        HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key length");
+    mac.update(payload.as_bytes());
+    format!("{expiry}.{}", hex::encode(mac.finalize().into_bytes()))
+}
+
+pub fn verify_queue_pass(secret: &str, ip_hash: &str, token: &str) -> bool {
+    let Some((expiry_str, sig_hex)) = token.split_once('.') else {
+        return false;
+    };
+    let Ok(expiry) = expiry_str.parse::<u64>() else {
+        return false;
+    };
+    if now_unix_secs() > expiry {
+        return false;
+    }
+    let Ok(sig_bytes) = hex::decode(sig_hex) else {
+        return false;
+    };
+    let payload = format!("qpass:{expiry}:{ip_hash}");
+    let Ok(mut mac) = HmacSha256::new_from_slice(secret.as_bytes()) else {
+        return false;
+    };
+    mac.update(payload.as_bytes());
+    mac.verify_slice(&sig_bytes).is_ok()
+}
 
 pub fn sign_resume_token(secret: &str, room_id: &str, ip_hash: &str) -> String {
     let expiry = now_unix_secs() + RESUME_TOKEN_TTL_SECS;
@@ -135,5 +167,13 @@ mod tests {
     fn constant_time_secret_check() {
         assert!(verify_secret("secret-value-12345", "secret-value-12345"));
         assert!(!verify_secret("secret-value-12345", "secret-value-12346"));
+    }
+
+    #[test]
+    fn sign_and_verify_queue_pass() {
+        let pass = sign_queue_pass("super-secret-key-1234", "hash_xyz");
+        assert!(verify_queue_pass("super-secret-key-1234", "hash_xyz", &pass));
+        assert!(!verify_queue_pass("super-secret-key-1234", "other_hash", &pass));
+        assert!(!verify_queue_pass("wrong-secret-key-1234", "hash_xyz", &pass));
     }
 }

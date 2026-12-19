@@ -55,14 +55,29 @@ static PHONE_REGEX: Lazy<Regex> = Lazy::new(|| {
         .expect("valid phone regex")
 });
 
-/// Extract client IP from Cloudflare header (`CF-Connecting-IP`), falling back to peer socket IP.
-/// Immediately hashes with server salt so raw IPs are never stored or logged.
+/// Extract client IP from proxy headers (`CF-Connecting-IP`, `X-Forwarded-For`, `X-Real-IP`),
+/// falling back to peer socket IP. Immediately hashes with server salt so raw IPs are never stored or logged.
 pub fn extract_ip_hash(headers: &HeaderMap, peer: SocketAddr, salt: &str) -> String {
     let raw_ip = headers
         .get("cf-connecting-ip")
         .and_then(|v| v.to_str().ok())
         .map(str::trim)
         .filter(|s| !s.is_empty())
+        .or_else(|| {
+            headers
+                .get("x-forwarded-for")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.split(',').next())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
+        .or_else(|| {
+            headers
+                .get("x-real-ip")
+                .and_then(|v| v.to_str().ok())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
         .map(str::to_string)
         .unwrap_or_else(|| peer.ip().to_string());
 
@@ -324,5 +339,18 @@ mod tests {
         assert!(rl.allow_next());
         assert!(rl.allow_next());
         assert!(!rl.allow_next());
+    }
+
+    #[test]
+    fn extract_ip_hash_prefers_proxy_headers() {
+        let peer: SocketAddr = "127.0.0.1:12345".parse().unwrap();
+        let salt = "test-salt";
+
+        let mut h = HeaderMap::new();
+        h.insert("x-forwarded-for", "203.0.113.9, 10.0.0.1".parse().unwrap());
+        assert_eq!(extract_ip_hash(&h, peer, salt), hash_ip("203.0.113.9", salt));
+
+        h.insert("cf-connecting-ip", "198.51.100.7".parse().unwrap());
+        assert_eq!(extract_ip_hash(&h, peer, salt), hash_ip("198.51.100.7", salt));
     }
 }

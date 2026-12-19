@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{broadcast, mpsc, Mutex};
 
-use crate::auth::{now_unix_millis, sign_room_token, verify_secret};
+use crate::auth::{now_unix_millis, sign_queue_pass, sign_room_token, verify_queue_pass, verify_secret};
 use crate::config::Config;
 use crate::limits::{extract_ip_hash, extract_origin, verify_turnstile, ConnLimiter};
 use crate::proto::{
@@ -24,7 +24,6 @@ use crate::proto::{
 
 const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(15);
 const QUEUE_WAKE_THRESHOLD: Duration = Duration::from_secs(10);
-const SCALER_EVERY_TICKS: u32 = 3; // 3 * 5s = 15s evaluation interval
 const WORKER_SOFT_CAP_RATIO: f64 = 0.95;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(300);
 
@@ -76,6 +75,8 @@ pub struct HubState {
     scaler: Mutex<ScalerState>,
     online_tx: broadcast::Sender<String>,
     hub_clients: AtomicUsize,
+    online_cached: AtomicUsize,
+    last_broadcast_online: AtomicUsize,
 }
 
 impl HubState {
@@ -104,6 +105,8 @@ impl HubState {
             }),
             online_tx,
             hub_clients: AtomicUsize::new(0),
+            online_cached: AtomicUsize::new(0),
+            last_broadcast_online: AtomicUsize::new(usize::MAX),
         }))
     }
 
@@ -152,7 +155,19 @@ impl HubState {
             .filter(|w| w.last_hb.elapsed() <= HEARTBEAT_TIMEOUT)
             .map(|w| w.load)
             .sum();
-        worker_load.saturating_add(self.hub_clients.load(Ordering::Relaxed))
+        let total = worker_load.saturating_add(self.hub_clients.load(Ordering::Relaxed));
+        self.online_cached.store(total, Ordering::Relaxed);
+        total
+    }
+
+    fn broadcast_online_if_changed(&self) {
+        let count = self.total_online();
+        let prev = self.last_broadcast_online.swap(count, Ordering::Relaxed);
+        if prev != count {
+            if let Ok(online_json) = serde_json::to_string(&HubToClient::Online { count }) {
+                let _ = self.online_tx.send(online_json);
+            }
+        }
     }
 
     fn has_healthy_worker_for_url(&self, wake_url: &str) -> bool {
@@ -414,17 +429,21 @@ impl HubState {
         let room_id = gen_room_id();
         let token_a = sign_room_token(&self.config.hub_secret, &room_id, &a.ip_hash);
         let token_b = sign_room_token(&self.config.hub_secret, &room_id, &b.ip_hash);
+        let pass_a = sign_queue_pass(&self.config.hub_secret, &a.ip_hash);
+        let pass_b = sign_queue_pass(&self.config.hub_secret, &b.ip_hash);
 
         let payload_a = serde_json::to_string(&HubToClient::Match {
             worker: &worker_url,
             room: &room_id,
             token: &token_a,
+            pass: &pass_a,
         })
         .unwrap_or_default();
         let payload_b = serde_json::to_string(&HubToClient::Match {
             worker: &worker_url,
             room: &room_id,
             token: &token_b,
+            pass: &pass_b,
         })
         .unwrap_or_default();
 
@@ -518,10 +537,10 @@ pub async fn run_hub(config: Config) -> Result<(), String> {
     let port = config.port;
     let state = HubState::new(config)?;
 
-    // Background janitor: prune dead workers, expired bans, broadcast online count, auto-scale
+    // Background janitor: broadcast online count (2s, change-only), prune dead workers/bans, auto-scale
     let bg_state = state.clone();
     tokio::spawn(async move {
-        let mut interval = tokio::time::interval(Duration::from_secs(5));
+        let mut interval = tokio::time::interval(Duration::from_secs(2));
         let mut tick: u32 = 0;
         loop {
             interval.tick().await;
@@ -532,16 +551,14 @@ pub async fn run_hub(config: Config) -> Result<(), String> {
                 .workers
                 .retain(|_, info| info.last_hb.elapsed() <= HEARTBEAT_TIMEOUT);
 
-            // Remove expired bans
-            let now_ms = now_unix_millis();
-            bg_state.bans.retain(|_, ban| ban.until_ms > now_ms);
+            // Remove expired bans (every ~6s)
+            if tick == 1 || tick % 3 == 0 {
+                let now_ms = now_unix_millis();
+                bg_state.bans.retain(|_, ban| ban.until_ms > now_ms);
+            }
 
-            // Broadcast online count
-            let online_json = serde_json::to_string(&HubToClient::Online {
-                count: bg_state.total_online(),
-            })
-            .unwrap_or_default();
-            let _ = bg_state.online_tx.send(online_json);
+            // Broadcast online count only when it actually changes
+            bg_state.broadcast_online_if_changed();
 
             // Lazy peek for oldest live waiter (avoids O(n) retain on every tick)
             let oldest_wait = {
@@ -556,8 +573,8 @@ pub async fn run_hub(config: Config) -> Result<(), String> {
                 q.front().map(|e| e.enqueued_at.elapsed())
             };
 
-            // Evaluate auto-scaler & keep-alive pinger immediately on tick 1, then every 15s
-            if tick == 1 || tick % SCALER_EVERY_TICKS == 0 {
+            // Evaluate auto-scaler & keep-alive pinger immediately on tick 1, then every 16s
+            if tick == 1 || tick % 8 == 0 {
                 bg_state.evaluate_scaler(oldest_wait).await;
             }
 
@@ -568,6 +585,7 @@ pub async fn run_hub(config: Config) -> Result<(), String> {
 
     let app = Router::new()
         .route("/health", get(health_handler))
+        .route("/stats", get(stats_handler))
         .route("/", get(client_ws_handler))
         .route("/ws", get(client_ws_handler))
         .route("/internal", get(worker_ws_handler))
@@ -590,22 +608,42 @@ pub async fn run_hub(config: Config) -> Result<(), String> {
     Ok(())
 }
 
+async fn stats_handler(State(state): State<Arc<HubState>>) -> impl IntoResponse {
+    let online = state.online_cached.load(Ordering::Relaxed);
+    (
+        StatusCode::OK,
+        [
+            (axum::http::header::CACHE_CONTROL, "no-store"),
+            (axum::http::header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+        ],
+        axum::Json(serde_json::json!({ "online": online })),
+    )
+}
+
 async fn health_handler(State(state): State<Arc<HubState>>) -> impl IntoResponse {
     let stats = state.cluster_stats();
+    let online = state.online_cached.load(Ordering::Relaxed);
     let util_pct = (stats.util_pct * 10.0).round() / 10.0;
     let min_awake = state
         .config
         .min_awake_workers
         .min(state.config.wake_urls.len());
+    let queue_len = state.queue.lock().await.len();
     (
         StatusCode::OK,
+        [
+            (axum::http::header::CACHE_CONTROL, "no-store"),
+            (axum::http::header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+        ],
         axum::Json(serde_json::json!({
             "ok": true,
+            "online": online,
             "awake": stats.awake,
             "min_awake": min_awake,
             "total_load": stats.total_load,
             "capacity": stats.total_capacity,
             "util_pct": util_pct,
+            "queue_len": queue_len,
         })),
     )
 }
@@ -640,13 +678,19 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<HubState>, ip_hash: 
     let (done_tx, mut done_rx) = tokio::sync::oneshot::channel::<()>();
     let mut done_tx_opt = Some(done_tx);
 
-    // Writer task forwards outbound channel messages + periodic online counts
+    // Writer task forwards outbound channel messages + periodic online counts.
+    // When `rx` is closed (after a match frame is queued), it drains `rx` completely before exiting.
     let writer = tokio::spawn(async move {
         loop {
             tokio::select! {
-                Some(msg) = rx.recv() => {
-                    if ws_tx.send(msg).await.is_err() {
-                        break;
+                maybe_msg = rx.recv() => {
+                    match maybe_msg {
+                        Some(msg) => {
+                            if ws_tx.send(msg).await.is_err() {
+                                break;
+                            }
+                        }
+                        None => break,
                     }
                 }
                 Ok(online_json) = online_rx.recv() => {
@@ -654,7 +698,6 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<HubState>, ip_hash: 
                         break;
                     }
                 }
-                else => break,
             }
         }
     });
@@ -677,11 +720,11 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<HubState>, ip_hash: 
         tokio::time::sleep(Duration::from_millis(80)).await;
     } else {
         let mut joined = false;
+        let mut matched = false;
         loop {
             tokio::select! {
                 _ = &mut done_rx, if joined => {
-                    // Match frame queued — give writer a brief moment to flush then release Hub slot
-                    tokio::time::sleep(Duration::from_millis(60)).await;
+                    matched = true;
                     break;
                 }
                 next_msg = tokio::time::timeout(IDLE_TIMEOUT, ws_rx.next()) => {
@@ -704,17 +747,23 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<HubState>, ip_hash: 
                     };
 
                     match parsed {
-                        ClientToHub::Join { turnstile } => {
+                        ClientToHub::Join { turnstile, pass } => {
                             if joined {
                                 continue;
                             }
-                            let ok = verify_turnstile(
-                                &state.http,
-                                &state.config.turnstile_secret,
-                                &turnstile,
-                                state.config.turnstile_bypass,
-                            )
-                            .await;
+                            let pass_ok = !pass.trim().is_empty()
+                                && verify_queue_pass(&state.config.hub_secret, &ip_hash, pass.trim());
+                            let ok = if pass_ok {
+                                true
+                            } else {
+                                verify_turnstile(
+                                    &state.http,
+                                    &state.config.turnstile_secret,
+                                    &turnstile,
+                                    state.config.turnstile_bypass,
+                                )
+                                .await
+                            };
                             if !ok {
                                 let _ = tx.try_send(Message::Text(MSG_ERR_TURNSTILE.to_string()));
                                 continue;
@@ -736,9 +785,19 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<HubState>, ip_hash: 
                 }
             }
         }
+        // Wait for writer to flush the queued match frame before releasing the socket
+        drop(tx);
+        state.hub_clients.fetch_sub(1, Ordering::Relaxed);
+        state.conn_limiter.release(&ip_hash);
+        if matched {
+            let _ = tokio::time::timeout(Duration::from_secs(2), writer).await;
+        } else {
+            writer.abort();
+        }
+        return;
     }
 
-    // Disconnect cleanup: drop tx automatically marks entry closed for lazy pruning
+    // Ban path cleanup
     drop(tx);
     state.hub_clients.fetch_sub(1, Ordering::Relaxed);
     state.conn_limiter.release(&ip_hash);
@@ -791,7 +850,9 @@ async fn handle_worker_control(socket: WebSocket, state: Arc<HubState>) {
                         draining: false,
                     },
                 );
+                println!("worker_reg: {id}");
                 registered_id = Some(id);
+                state.total_online();
                 let _ = ws_tx.send(Message::Text(MSG_REGISTERED.to_string())).await;
                 state.try_match_pair().await;
             }
@@ -801,6 +862,7 @@ async fn handle_worker_control(socket: WebSocket, state: Arc<HubState>) {
                         info.load = load;
                         info.last_hb = Instant::now();
                     }
+                    state.total_online();
                 }
             }
             WorkerToHub::BanIp {

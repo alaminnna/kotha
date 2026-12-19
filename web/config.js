@@ -5,7 +5,8 @@
     BRAND_NAME: 'Kotha',
     SITE_URL: 'https://kotha.dpdns.org',
     HUB_URL: 'wss://hub.kotha.dpdns.org/ws',
-    TURNSTILE_SITE_KEY: 'REPLACE_WITH_CLOUDFLARE_TURNSTILE_SITE_KEY',
+    STATS_URL: 'https://hub.kotha.dpdns.org/stats',
+    TURNSTILE_SITE_KEY: '0x4AAAAAAG331mMoZ-Gm0TlG',
 
     STORAGE_KEYS: Object.freeze({
       PREFS: 'ts_prefs',

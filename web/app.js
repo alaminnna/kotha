@@ -76,6 +76,7 @@
     },
     turnstileWidgetId: null,
     turnstileToken: null,
+    queuePass: null,
     onlineCount: 0,
     partnerConnected: false,
     typingSentActive: false,
@@ -494,6 +495,7 @@
         try {
           const msg = JSON.parse(evt.data);
           if (msg.t === 'match' && msg.worker && msg.room && msg.token) {
+            if (msg.pass) state.queuePass = msg.pass;
             connectWorker(msg.worker, msg.room, msg.token, false);
           } else {
             handleTransportEvent(msg);
@@ -506,7 +508,12 @@
         if (attempts < CONFIG.RECONNECT.MAX_ATTEMPTS) {
           const delay = backoffDelay();
           attempts += 1;
-          reconnectTimer = setTimeout(() => connectHub(lastJoinPayload), delay);
+          reconnectTimer = setTimeout(() => {
+            const retryPayload = state.queuePass
+              ? { t: 'join', turnstile: '', pass: state.queuePass }
+              : lastJoinPayload;
+            connectHub(retryPayload);
+          }, delay);
         } else {
           soundEngine.error();
           haptics.trigger('error');
@@ -568,14 +575,21 @@
         }
         break;
       case 'requeue':
+        if (evt.pass) state.queuePass = evt.pass;
         transport.disconnect();
-        startMatchmaking();
+        startMatchmaking(true);
         break;
       case 'error':
         if (typeof evt.msg === 'string') {
           soundEngine.warning();
           haptics.trigger('warning');
           showToast(evt.msg, 'warn');
+          if (evt.msg.includes('Human verification failed') && state.view === 'queue') {
+            state.queuePass = null;
+            stopQueueFeedback();
+            transport.disconnect();
+            switchView('rules');
+          }
         }
         break;
       case 'ack':
@@ -730,6 +744,30 @@
     if (state.view === 'queue' && !dom.queueCard.classList.contains('is-matched')) {
       dom.queueMeta.textContent = `${f} online`;
     }
+  }
+
+  let statsTimerId = null;
+  function fetchOnlineStats() {
+    if (!CONFIG.STATS_URL || typeof fetch !== 'function') return;
+    fetch(CONFIG.STATS_URL, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && typeof data.online === 'number') {
+          state.onlineCount = data.online;
+          updateOnlineDisplay();
+        }
+      })
+      .catch(() => {});
+  }
+
+  function startStatsRefresh() {
+    clearInterval(statsTimerId);
+    fetchOnlineStats();
+    statsTimerId = setInterval(() => {
+      if (!document.hidden && (state.view === 'landing' || state.view === 'rules')) {
+        fetchOnlineStats();
+      }
+    }, 15000);
   }
 
   function updateRulesStartButton() {
@@ -1245,7 +1283,7 @@
     state.queueHintTimerId = state.queueSlowTimerId = state.matchTransitionTimer = null;
   }
 
-  function startMatchmaking() {
+  function startMatchmaking(usePass = false) {
     const activeBan = getActiveBan();
     if (activeBan) { renderBanOverlay(activeBan); return; }
     state.partnerConnected = false;
@@ -1254,8 +1292,12 @@
     soundEngine.queueEnter();
     startQueueFeedback();
     switchView('queue');
-    transport.send({ t: 'join', turnstile: state.turnstileToken || '' });
-    resetTurnstile();
+    if (usePass && state.queuePass) {
+      transport.send({ t: 'join', turnstile: '', pass: state.queuePass });
+    } else {
+      transport.send({ t: 'join', turnstile: state.turnstileToken || '', pass: state.queuePass || '' });
+      resetTurnstile();
+    }
   }
 
   function disarmNextConfirm() {
@@ -1296,7 +1338,7 @@
       return;
     }
     transport.send({ t: 'next' });
-    startMatchmaking();
+    startMatchmaking(true);
   }
 
   function endChatToLanding() {
@@ -1306,6 +1348,7 @@
     transport.send({ t: 'leave' });
     transport.disconnect();
     state.partnerConnected = false;
+    state.queuePass = null;
     resetChatMemory();
     soundEngine.skip();
     switchView('landing');
@@ -1571,7 +1614,7 @@
       haptics.trigger('warning');
       showToast('Stranger blocked.');
       transport.send({ t: 'block' });
-      if (!transport.isOnWorker()) startMatchmaking();
+      if (!transport.isOnWorker()) startMatchmaking(true);
       else { resetChatMemory(); state.partnerConnected = false; startQueueFeedback(); switchView('queue'); }
     });
 
@@ -1610,6 +1653,7 @@
     updateRulesStartButton();
     updateComposerState();
     heroPreview.start();
+    startStatsRefresh();
     bindEvents();
     const ban = getActiveBan();
     if (ban) renderBanOverlay(ban);

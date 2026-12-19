@@ -31,8 +31,8 @@ function Start-KothaProcess($envMap) {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $bin
     $psi.UseShellExecute = $false
-    $psi.RedirectStandardOutput = $true
-    $psi.RedirectStandardError = $true
+    $psi.RedirectStandardOutput = $false
+    $psi.RedirectStandardError = $false
     foreach ($k in $envMap.Keys) { $psi.EnvironmentVariables[$k] = $envMap[$k] }
     $p = [System.Diagnostics.Process]::Start($psi)
     # Pin to 1 logical CPU core to constrain tightly

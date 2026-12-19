@@ -14,7 +14,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, Mutex};
 
-use crate::auth::{now_unix_millis, sign_resume_token, verify_resume_token, verify_room_token};
+use crate::auth::{
+    now_unix_millis, sign_queue_pass, sign_resume_token, verify_resume_token, verify_room_token,
+};
 use crate::config::Config;
 use crate::hub::shutdown_signal;
 use crate::limits::{
@@ -28,6 +30,7 @@ use crate::proto::{
 };
 
 const PARTNER_WAIT_TIMEOUT: Duration = Duration::from_secs(10);
+const LOCAL_QUEUE_TIMEOUT: Duration = Duration::from_secs(6);
 const DISCONNECT_GRACE_PERIOD: Duration = Duration::from_secs(12);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(300);
 const DEDUP_RING_CAP: usize = 16;
@@ -77,6 +80,7 @@ struct Room {
 struct LocalWaiter {
     id: u64,
     ip_hash: String,
+    enqueued_at: Instant,
     tx: mpsc::Sender<Message>,
     room_out: mpsc::Sender<String>,
 }
@@ -147,6 +151,15 @@ impl WorkerState {
             token: &rtok,
         }) {
             let _ = tx.try_send(Message::Text(json));
+        }
+    }
+
+    fn send_requeue(&self, ip_hash: &str, tx: &mpsc::Sender<Message>) {
+        let pass = sign_queue_pass(&self.config.hub_secret, ip_hash);
+        if let Ok(json) = serde_json::to_string(&WorkerToClient::Requeue { pass: &pass }) {
+            let _ = tx.try_send(Message::Text(json));
+        } else {
+            let _ = tx.try_send(Message::Text(MSG_REQUEUE.to_string()));
         }
     }
 
@@ -240,6 +253,7 @@ impl WorkerState {
             q.push_back(LocalWaiter {
                 id: my_id,
                 ip_hash: my_ip_hash,
+                enqueued_at: Instant::now(),
                 tx: my_tx,
                 room_out: my_room_out,
             });
@@ -314,12 +328,32 @@ pub async fn run_worker(config: Config) -> Result<(), String> {
             for room_id in requeue_rooms {
                 if let Some((_, room)) = janitor_state.rooms.remove(&room_id) {
                     if let Some(a) = room.a {
-                        let _ = a.tx.try_send(Message::Text(MSG_REQUEUE.to_string()));
+                        janitor_state.send_requeue(&a.ip_hash, &a.tx);
                     }
                     if let Some(b) = room.b {
-                        let _ = b.tx.try_send(Message::Text(MSG_REQUEUE.to_string()));
+                        janitor_state.send_requeue(&b.ip_hash, &b.tx);
                     }
                 }
+            }
+
+            // Escalate stranded local_queue waiters back to the Hub so they can pair across Workers
+            let mut expired_local = Vec::new();
+            {
+                let mut q = janitor_state.local_queue.lock().await;
+                while let Some(front) = q.front() {
+                    if front.tx.is_closed() {
+                        q.pop_front();
+                    } else if front.enqueued_at.elapsed() >= LOCAL_QUEUE_TIMEOUT {
+                        if let Some(w) = q.pop_front() {
+                            expired_local.push(w);
+                        }
+                    } else {
+                        break;
+                    }
+                }
+            }
+            for w in expired_local {
+                janitor_state.send_requeue(&w.ip_hash, &w.tx);
             }
 
             for room_id in expired_grace {
@@ -489,7 +523,7 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<WorkerState>, ip_has
                         }
 
                         if room_full {
-                            let _ = tx.try_send(Message::Text(MSG_REQUEUE.to_string()));
+                            state.send_requeue(&ip_hash, &tx);
                             continue;
                         }
 

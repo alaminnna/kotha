@@ -29,6 +29,8 @@ pub enum ClientToHub {
     Join {
         #[serde(default)]
         turnstile: String,
+        #[serde(default)]
+        pass: String,
     },
 }
 
@@ -43,6 +45,7 @@ pub enum HubToClient<'a> {
         worker: &'a str,
         room: &'a str,
         token: &'a str,
+        pass: &'a str,
     },
     #[serde(rename = "ban")]
     Ban { until: u64, reason: &'a str },
@@ -96,6 +99,8 @@ pub enum WorkerToClient<'a> {
     Ack { id: &'a str },
     #[serde(rename = "resume_token")]
     ResumeToken { room: &'a str, token: &'a str },
+    #[serde(rename = "requeue")]
+    Requeue { pass: &'a str },
     #[serde(rename = "ban")]
     Ban { until: u64, reason: &'a str },
     #[serde(rename = "error")]
