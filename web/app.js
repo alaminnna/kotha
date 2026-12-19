@@ -598,19 +598,13 @@
       };
     }
 
-    function connectHub(joinPayload) {
-      intentionallyClosed = false;
-      resumeSession = null;
-      lastJoinPayload = joinPayload;
-      closeSocket(hubSocket);
-      hubSocket = new WebSocket(CONFIG.HUB_URL);
-
-      hubSocket.onopen = () => {
+    function attachHubListeners(ws) {
+      ws.onopen = () => {
         attempts = 0;
-        safeSend(hubSocket, joinPayload);
+        if (lastJoinPayload) safeSend(ws, lastJoinPayload);
       };
 
-      hubSocket.onmessage = (evt) => {
+      ws.onmessage = (evt) => {
         try {
           const msg = JSON.parse(evt.data);
           if (msg.t === 'session' && msg.token) {
@@ -621,6 +615,11 @@
           }
           if (msg.t === 'match' && msg.worker && msg.room && msg.token) {
             if (msg.pass) state.queuePass = msg.pass;
+            stopQueueFeedback();
+            dom.queueCard.classList.add('is-matched');
+            dom.queueTitle.textContent = 'Connecting...';
+            dom.queueMeta.textContent = 'Joining chat room...';
+            if (state.view === 'chat') setPartnerHeader('Connecting...', 'connected');
             connectWorker(msg.worker, msg.room, msg.token, false);
           } else {
             handleTransportEvent(msg);
@@ -628,7 +627,8 @@
         } catch {}
       };
 
-      hubSocket.onclose = () => {
+      ws.onclose = () => {
+        if (hubSocket === ws) hubSocket = null;
         if (intentionallyClosed || !lastJoinPayload || resumeSession) return;
         if (attempts < CONFIG.RECONNECT.MAX_ATTEMPTS) {
           const delay = backoffDelay();
@@ -646,6 +646,31 @@
           showToast('Unable to reach server. Please try again.', 'danger');
         }
       };
+    }
+
+    function warmHub() {
+      if (workerSocket && (workerSocket.readyState === WebSocket.OPEN || workerSocket.readyState === WebSocket.CONNECTING)) return;
+      if (hubSocket && (hubSocket.readyState === WebSocket.OPEN || hubSocket.readyState === WebSocket.CONNECTING)) return;
+      intentionallyClosed = false;
+      lastJoinPayload = null;
+      hubSocket = new WebSocket(CONFIG.HUB_URL);
+      attachHubListeners(hubSocket);
+    }
+
+    function connectHub(joinPayload) {
+      intentionallyClosed = false;
+      resumeSession = null;
+      lastJoinPayload = joinPayload;
+      if (hubSocket && hubSocket.readyState === WebSocket.OPEN) {
+        safeSend(hubSocket, joinPayload);
+        return;
+      }
+      if (hubSocket && hubSocket.readyState === WebSocket.CONNECTING) {
+        return;
+      }
+      closeSocket(hubSocket);
+      hubSocket = new WebSocket(CONFIG.HUB_URL);
+      attachHubListeners(hubSocket);
     }
 
     return {
@@ -670,6 +695,7 @@
         return safeSend(workerSocket, payload);
       },
       isOnWorker: () => Boolean(workerSocket && workerSocket.readyState === WebSocket.OPEN),
+      warmHub,
       resumeFromStorage(saved) {
         if (!saved || !saved.workerUrl || !saved.room || !saved.token) return;
         intentionallyClosed = false;
@@ -755,33 +781,19 @@
         flushOutboxNow();
         break;
       case 'partner_joined': {
-        const enterChat = () => {
-          stopQueueFeedback();
-          resetChatMemory();
-          state.partnerConnected = true;
-          setTypingIndicator(false);
-          setPartnerHeader('Chatting with a stranger', 'connected');
-          switchView('chat');
-          addSystemMessage('You are now chatting with a stranger. Say hi!');
-          updateComposerState();
-          dom.messageInput.focus({ preventScroll: true });
-        };
+        stopQueueFeedback();
+        dom.queueCard.classList.remove('is-matched');
+        dom.queueTitle.textContent = 'Finding someone...';
+        resetChatMemory();
+        state.partnerConnected = true;
+        setTypingIndicator(false);
+        setPartnerHeader('Chatting with a stranger', 'connected');
         soundEngine.match();
         haptics.trigger('match');
-        if (state.view === 'queue' && !isReducedMotion()) {
-          stopQueueFeedback();
-          dom.queueCard.classList.add('is-matched');
-          dom.queueTitle.textContent = 'Match found';
-          dom.queueMeta.textContent = 'Connecting you now...';
-          clearTimeout(state.matchTransitionTimer);
-          state.matchTransitionTimer = setTimeout(() => {
-            dom.queueCard.classList.remove('is-matched');
-            dom.queueTitle.textContent = 'Finding someone...';
-            enterChat();
-          }, 360);
-        } else {
-          enterChat();
-        }
+        revealView('chat');
+        addSystemMessage('You are now chatting with a stranger. Say hi!');
+        updateComposerState();
+        dom.messageInput.focus({ preventScroll: true });
         break;
       }
       case 'msg':
@@ -867,6 +879,7 @@
       stopQueueFeedback();
       heroPreview.stop();
       renderTurnstile();
+      if (getValidTurnstileSession()) transport.warmHub();
     } else {
       heroPreview.stop();
       if (nextView !== 'queue') stopQueueFeedback();
