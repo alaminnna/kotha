@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /chat
 
 Sitemap: https://kotha.dpdns.org/sitemap.xml

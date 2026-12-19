@@ -114,6 +114,7 @@
   const dom = {
     html: document.documentElement,
     metaThemeColor: $('meta-theme-color'),
+    metaRobots: $('meta-robots'),
     appShell: $('app-shell'),
     topBar: $('top-bar'),
     siteFooter: $('site-footer'),
@@ -391,8 +392,16 @@
 
   function syncRoute(viewName, push = false) {
     try {
-      if (!window.history || typeof window.history.replaceState !== 'function') return;
       const target = viewName === 'chat' ? '/chat' : '/';
+      if (dom.metaRobots) {
+        dom.metaRobots.setAttribute(
+          'content',
+          viewName === 'chat'
+            ? 'noindex, nofollow'
+            : 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1'
+        );
+      }
+      if (!window.history || typeof window.history.replaceState !== 'function') return;
       if (window.location.pathname !== target) {
         if (push && typeof window.history.pushState === 'function') {
           window.history.pushState({ view: viewName }, '', target);

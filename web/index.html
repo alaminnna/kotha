@@ -5,52 +5,108 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
 
-  <title>Kotha — Instant Anonymous Random Text Chat</title>
-  <meta name="description" content="Talk to strangers anonymously in instant 1-on-1 text chats. Zero signup, zero chat history, fast, private, and safe — worldwide or in Bangladesh.">
-  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+  <title>Kotha — Free Anonymous Random Chat in Bangladesh &amp; Worldwide</title>
+  <meta name="description" content="Chat with strangers anonymously in instant 1-on-1 text rooms across Bangladesh and worldwide. Zero signup, zero chat history, fast, private, and free.">
+  <meta name="keywords" content="anonymous chat, random chat, talk to strangers, omegle alternative, bangladesh anonymous chat, bd random chat, kotha chat, text chat strangers, অনলাইন চ্যাট, অজানা মানুষের সাথে চ্যাট">
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" id="meta-robots">
   <meta name="theme-color" content="#0C0B0A" id="meta-theme-color">
   <meta name="color-scheme" content="dark light">
   <meta name="referrer" content="no-referrer">
 
   <link rel="canonical" href="https://kotha.dpdns.org/">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23161412'/%3E%3Cpath d='M9 11.5C9 9.57 10.57 8 12.5 8h7C21.43 8 23 9.57 23 11.5v5c0 1.93-1.57 3.5-3.5 3.5H15l-4.2 3.2c-.5.38-1.2.02-1.2-.6V19.6C9.22 18.8 9 17.7 9 16.5v-5z' fill='none' stroke='%23DF8B5A' stroke-width='2.1' stroke-linejoin='round'/%3E%3Ccircle cx='13.5' cy='14' r='1.2' fill='%23DF8B5A'/%3E%3Ccircle cx='18.5' cy='14' r='1.2' fill='%23DF8B5A'/%3E%3C/svg%3E">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 
-  <!-- Open Graph -->
+  <!-- Open Graph (Facebook / Messenger / WhatsApp / Telegram / Discord) -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Kotha">
-  <meta property="og:title" content="Kotha — Instant Anonymous Random Text Chat">
-  <meta property="og:description" content="Zero-signup, zero-history 1-on-1 anonymous text chat. Connect instantly with real people worldwide or in Bangladesh.">
+  <meta property="og:title" content="Kotha — Talk to Strangers. Zero Signup. Zero History.">
+  <meta property="og:description" content="Instant 1-on-1 anonymous text chat for Bangladesh and worldwide. No accounts, no profiles, and every chat disappears when you leave.">
   <meta property="og:url" content="https://kotha.dpdns.org/">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="bn_BD">
   <meta property="og:image" content="https://kotha.dpdns.org/og-preview.png">
-  <meta property="og:image:alt" content="Kotha minimalist anonymous random chat interface">
+  <meta property="og:image:secure_url" content="https://kotha.dpdns.org/og-preview.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Kotha — Talk to Strangers. Zero Signup. Zero History. (kotha.dpdns.org)">
 
-  <!-- Twitter Card -->
+  <!-- Twitter / X Card -->
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Kotha — Instant Anonymous Random Text Chat">
-  <meta name="twitter:description" content="Zero-signup, zero-history 1-on-1 anonymous text chat. Private, fast, and deleted when you leave.">
+  <meta name="twitter:title" content="Kotha — Talk to Strangers. Zero Signup. Zero History.">
+  <meta name="twitter:description" content="Free anonymous 1-on-1 random text chat in Bangladesh &amp; worldwide. Fast, private, and deleted when you leave.">
   <meta name="twitter:image" content="https://kotha.dpdns.org/og-preview.png">
+  <meta name="twitter:image:alt" content="Kotha — Talk to Strangers. Zero Signup. Zero History. (kotha.dpdns.org)">
 
-  <!-- Structured Data (JSON-LD) -->
+  <!-- Structured Data (JSON-LD: WebApplication + FAQPage) -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "WebApplication",
-    "name": "Kotha",
-    "url": "https://kotha.dpdns.org/",
-    "description": "Minimalist, anonymous, zero-history 1-on-1 random text chat platform for adults (18+) worldwide and in Bangladesh.",
-    "applicationCategory": "CommunicationApplication",
-    "operatingSystem": "Any",
-    "browserRequirements": "Requires JavaScript and WebSocket support",
-    "offers": {
-      "@type": "Offer",
-      "price": "0",
-      "priceCurrency": "USD"
-    },
-    "featureList": [
-      "Zero signup and no profiles",
-      "Zero chat history stored on servers",
-      "Worldwide and Bangladesh matching",
-      "Client-side safety filters and local .txt export"
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "Kotha",
+        "alternateName": "Kotha Chat",
+        "url": "https://kotha.dpdns.org/",
+        "description": "Free, minimalist, anonymous 1-on-1 random text chat platform for adults (18+) in Bangladesh and worldwide. Zero signup and zero stored chat history.",
+        "applicationCategory": "CommunicationApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript and WebSocket support",
+        "inLanguage": ["en", "bn"],
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "featureList": [
+          "Zero signup and no profiles",
+          "Zero chat history stored on servers",
+          "Instant 1-on-1 random text matching",
+          "Message replies and emoji reactions",
+          "Free for Bangladesh and worldwide"
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Is Kotha free to use?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Kotha is completely free with no subscriptions or hidden fees."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Do I need an account or signup?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Kotha requires zero signup, email, phone number, or profile. Just confirm you are 18+ and start chatting."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Are my chats saved?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Messages exist only in active memory during the live session and are deleted immediately when you leave or skip."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Kotha work in Bangladesh and on mobile data?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Kotha is ultra-lightweight, loads fast on 3G/4G/5G mobile networks, and connects strangers across Bangladesh and worldwide."
+            }
+          }
+        ]
+      }
     ]
   }
   </script>
