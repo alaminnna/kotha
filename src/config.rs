@@ -25,6 +25,7 @@ pub struct Config {
     pub scale_down_threshold: u8,
     pub scale_down_cooldown_secs: u64,
     pub wake_cooldown_secs: u64,
+    pub session_token_ttl_secs: u64,
 
     // Worker-only
     pub worker_id: String,
@@ -118,6 +119,11 @@ impl Config {
             .trim()
             .parse()
             .map_err(|_| "WAKE_COOLDOWN_SECS must be a non-negative integer".to_string())?;
+        let session_token_ttl_secs: u64 = env::var("SESSION_TOKEN_TTL_SECS")
+            .unwrap_or_else(|_| "43200".to_string())
+            .trim()
+            .parse()
+            .map_err(|_| "SESSION_TOKEN_TTL_SECS must be a positive integer".to_string())?;
 
         let worker_id = env::var("WORKER_ID")
             .unwrap_or_else(|_| "worker-1".to_string())
@@ -163,6 +169,7 @@ impl Config {
             scale_down_threshold,
             scale_down_cooldown_secs,
             wake_cooldown_secs,
+            session_token_ttl_secs,
             worker_id,
             hub_url,
             public_url,

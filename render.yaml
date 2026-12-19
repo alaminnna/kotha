@@ -16,6 +16,8 @@ services:
         value: "false"
       - key: BAN_DURATION_SECS
         value: "3600"
+      - key: SESSION_TOKEN_TTL_SECS
+        value: "43200"
       - key: MIN_AWAKE_WORKERS
         value: "2"
       - key: KEEP_ALIVE_INTERVAL_SECS

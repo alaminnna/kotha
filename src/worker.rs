@@ -29,8 +29,8 @@ use crate::proto::{
     MSG_PONG, MSG_REQUEUE,
 };
 
-const PARTNER_WAIT_TIMEOUT: Duration = Duration::from_secs(10);
-const LOCAL_QUEUE_TIMEOUT: Duration = Duration::from_secs(6);
+const PARTNER_WAIT_TIMEOUT: Duration = Duration::from_secs(6);
+const LOCAL_QUEUE_TIMEOUT: Duration = Duration::from_secs(2);
 const DISCONNECT_GRACE_PERIOD: Duration = Duration::from_secs(12);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(300);
 const DEDUP_RING_CAP: usize = 16;
@@ -293,10 +293,10 @@ pub async fn run_worker(config: Config) -> Result<(), String> {
 
     tokio::spawn(hub_control_loop(state.clone(), hub_events_rx));
 
-    // Room janitor: cleans orphaned rooms (10s) and expired disconnect grace slots (12s)
+    // Room janitor: cleans orphaned rooms (6s), escalates lone local_queue waiters (2s), expires grace slots (12s)
     let janitor_state = state.clone();
     tokio::spawn(async move {
-        let mut interval = tokio::time::interval(Duration::from_secs(2));
+        let mut interval = tokio::time::interval(Duration::from_secs(1));
         loop {
             interval.tick().await;
             let mut requeue_rooms = Vec::new();

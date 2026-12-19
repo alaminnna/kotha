@@ -14,7 +14,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{broadcast, mpsc, Mutex};
 
-use crate::auth::{now_unix_millis, sign_queue_pass, sign_room_token, verify_queue_pass, verify_secret};
+use crate::auth::{
+    now_unix_millis, sign_queue_pass, sign_room_token, sign_session_token, verify_queue_pass,
+    verify_secret, verify_session_token,
+};
 use crate::config::Config;
 use crate::limits::{extract_ip_hash, extract_origin, verify_turnstile, ConnLimiter};
 use crate::proto::{
@@ -395,71 +398,77 @@ impl HubState {
     }
 
     async fn try_match_pair(self: &Arc<Self>) {
-        let (worker_opt, needs_wake) = self.pick_worker();
-        if needs_wake {
-            self.wake_one_sleeper_async();
-        }
-        let Some(worker_url) = worker_opt else {
-            return;
-        };
-
-        // Lazy O(1)-amortized pruning: skip closed entries during pop_front instead of O(n) retain()
-        let (a, b) = {
-            let mut q = self.queue.lock().await;
-            let first = loop {
-                match q.pop_front() {
-                    Some(e) if !e.tx.is_closed() => break e,
-                    Some(_) => continue,
-                    None => return,
-                }
+        loop {
+            let (worker_opt, needs_wake) = self.pick_worker();
+            if needs_wake {
+                self.wake_one_sleeper_async();
+            }
+            let Some(worker_url) = worker_opt else {
+                return;
             };
-            let second = loop {
-                match q.pop_front() {
-                    Some(e) if !e.tx.is_closed() => break e,
-                    Some(_) => continue,
-                    None => {
-                        q.push_front(first);
-                        return;
+
+            // Lazy O(1)-amortized pruning: skip closed entries during pop_front
+            // Never block same-IP pairs (only skip matching the exact same socket channel).
+            let (a, b) = {
+                let mut q = self.queue.lock().await;
+                let first = loop {
+                    match q.pop_front() {
+                        Some(e) if !e.tx.is_closed() => break e,
+                        Some(_) => continue,
+                        None => return,
                     }
-                }
+                };
+                let second = loop {
+                    match q.pop_front() {
+                        Some(e) if !e.tx.is_closed() && !e.tx.same_channel(&first.tx) => break e,
+                        Some(_) => continue,
+                        None => {
+                            q.push_front(first);
+                            return;
+                        }
+                    }
+                };
+                (first, second)
             };
-            (first, second)
-        };
 
-        let room_id = gen_room_id();
-        let token_a = sign_room_token(&self.config.hub_secret, &room_id, &a.ip_hash);
-        let token_b = sign_room_token(&self.config.hub_secret, &room_id, &b.ip_hash);
-        let pass_a = sign_queue_pass(&self.config.hub_secret, &a.ip_hash);
-        let pass_b = sign_queue_pass(&self.config.hub_secret, &b.ip_hash);
+            let room_id = gen_room_id();
+            let token_a = sign_room_token(&self.config.hub_secret, &room_id, &a.ip_hash);
+            let token_b = sign_room_token(&self.config.hub_secret, &room_id, &b.ip_hash);
+            let pass_a = sign_queue_pass(&self.config.hub_secret, &a.ip_hash);
+            let pass_b = sign_queue_pass(&self.config.hub_secret, &b.ip_hash);
 
-        let payload_a = serde_json::to_string(&HubToClient::Match {
-            worker: &worker_url,
-            room: &room_id,
-            token: &token_a,
-            pass: &pass_a,
-        })
-        .unwrap_or_default();
-        let payload_b = serde_json::to_string(&HubToClient::Match {
-            worker: &worker_url,
-            room: &room_id,
-            token: &token_b,
-            pass: &pass_b,
-        })
-        .unwrap_or_default();
+            let payload_a = serde_json::to_string(&HubToClient::Match {
+                worker: &worker_url,
+                room: &room_id,
+                token: &token_a,
+                pass: &pass_a,
+            })
+            .unwrap_or_default();
+            let payload_b = serde_json::to_string(&HubToClient::Match {
+                worker: &worker_url,
+                room: &room_id,
+                token: &token_b,
+                pass: &pass_b,
+            })
+            .unwrap_or_default();
 
-        let sent_a = a.tx.try_send(Message::Text(payload_a)).is_ok();
-        let sent_b = b.tx.try_send(Message::Text(payload_b)).is_ok();
+            let sent_a = a.tx.try_send(Message::Text(payload_a)).is_ok();
+            let sent_b = b.tx.try_send(Message::Text(payload_b)).is_ok();
 
-        if sent_a && sent_b {
-            // Signal both Hub sockets to flush the match frame and close cleanly
-            let _ = a.done_tx.send(());
-            let _ = b.done_tx.send(());
-        } else if sent_a && !sent_b {
-            let mut q = self.queue.lock().await;
-            q.push_front(a);
-        } else if sent_b && !sent_a {
-            let mut q = self.queue.lock().await;
-            q.push_front(b);
+            if sent_a && sent_b {
+                // Signal both Hub sockets to flush the match frame and close cleanly
+                let _ = a.done_tx.send(());
+                let _ = b.done_tx.send(());
+                return;
+            } else if sent_a && !sent_b {
+                let mut q = self.queue.lock().await;
+                q.push_front(a);
+                // Immediately retry with the next live waiter in the queue
+            } else if sent_b && !sent_a {
+                let mut q = self.queue.lock().await;
+                q.push_front(b);
+                // Immediately retry with the next live waiter in the queue
+            }
         }
     }
 }
@@ -747,13 +756,24 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<HubState>, ip_hash: 
                     };
 
                     match parsed {
-                        ClientToHub::Join { turnstile, pass } => {
+                        ClientToHub::Join {
+                            turnstile,
+                            session,
+                            pass,
+                        } => {
                             if joined {
                                 continue;
                             }
-                            let pass_ok = !pass.trim().is_empty()
+                            let session_ok = !session.trim().is_empty()
+                                && verify_session_token(
+                                    &state.config.hub_secret,
+                                    &ip_hash,
+                                    session.trim(),
+                                );
+                            let pass_ok = !session_ok
+                                && !pass.trim().is_empty()
                                 && verify_queue_pass(&state.config.hub_secret, &ip_hash, pass.trim());
-                            let ok = if pass_ok {
+                            let ok = if session_ok || pass_ok {
                                 true
                             } else {
                                 verify_turnstile(
@@ -767,6 +787,21 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<HubState>, ip_hash: 
                             if !ok {
                                 let _ = tx.try_send(Message::Text(MSG_ERR_TURNSTILE.to_string()));
                                 continue;
+                            }
+
+                            // Issue a fresh 12h Turnstile session token right after a real verification
+                            if !session_ok {
+                                let (sess_tok, exp_ms) = sign_session_token(
+                                    &state.config.hub_secret,
+                                    &ip_hash,
+                                    state.config.session_token_ttl_secs,
+                                );
+                                if let Ok(json) = serde_json::to_string(&HubToClient::Session {
+                                    token: &sess_tok,
+                                    expires_at: exp_ms,
+                                }) {
+                                    let _ = tx.try_send(Message::Text(json));
+                                }
                             }
 
                             joined = true;

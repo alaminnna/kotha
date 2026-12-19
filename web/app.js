@@ -348,9 +348,40 @@
     renderBanOverlay(banRecord);
   }
 
+  /* Cached Turnstile Session (12h default, issued once by Hub) */
+  const SESSION_KEY = 'ts_session';
+
+  function getValidTurnstileSession() {
+    const sess = readStorage(SESSION_KEY, null);
+    if (!sess || !sess.token || !sess.expiresAt) return null;
+    if (Date.now() >= Number(sess.expiresAt) - 60000) {
+      removeStorage(SESSION_KEY);
+      return null;
+    }
+    return sess;
+  }
+
+  function saveTurnstileSession(token, expiresAt) {
+    if (!token || !expiresAt) return;
+    writeStorage(SESSION_KEY, { token, expiresAt: Number(expiresAt) });
+  }
+
+  function clearTurnstileSession() {
+    removeStorage(SESSION_KEY);
+  }
+
   /* Live Cloudflare Turnstile */
   function renderTurnstile() {
-    if (!dom.turnstileContainer || !window.turnstile) return;
+    if (!dom.turnstileContainer) return;
+    // Skip rendering widget if user already has a valid verified session token
+    if (getValidTurnstileSession()) {
+      dom.turnstileContainer.hidden = true;
+      state.turnstileToken = null;
+      updateRulesStartButton();
+      return;
+    }
+    dom.turnstileContainer.hidden = false;
+    if (!window.turnstile) return;
     const theme = state.prefs.darkMode ? 'dark' : 'light';
     if (state.turnstileWidgetId !== null) {
       try { window.turnstile.remove(state.turnstileWidgetId); } catch {}
@@ -494,6 +525,10 @@
       hubSocket.onmessage = (evt) => {
         try {
           const msg = JSON.parse(evt.data);
+          if (msg.t === 'session' && msg.token && msg.expires_at) {
+            saveTurnstileSession(msg.token, msg.expires_at);
+            return;
+          }
           if (msg.t === 'match' && msg.worker && msg.room && msg.token) {
             if (msg.pass) state.queuePass = msg.pass;
             connectWorker(msg.worker, msg.room, msg.token, false);
@@ -509,8 +544,9 @@
           const delay = backoffDelay();
           attempts += 1;
           reconnectTimer = setTimeout(() => {
-            const retryPayload = state.queuePass
-              ? { t: 'join', turnstile: '', pass: state.queuePass }
+            const sess = getValidTurnstileSession();
+            const retryPayload = sess || state.queuePass
+              ? { t: 'join', turnstile: '', session: sess ? sess.token : '', pass: state.queuePass || '' }
               : lastJoinPayload;
             connectHub(retryPayload);
           }, delay);
@@ -585,6 +621,7 @@
           haptics.trigger('warning');
           showToast(evt.msg, 'warn');
           if (evt.msg.includes('Human verification failed') && state.view === 'queue') {
+            clearTurnstileSession();
             state.queuePass = null;
             stopQueueFeedback();
             transport.disconnect();
@@ -771,7 +808,8 @@
   }
 
   function updateRulesStartButton() {
-    dom.rulesStartBtn.disabled = !(dom.agreeCheckbox.checked && state.turnstileToken);
+    const hasVerification = Boolean(state.turnstileToken || getValidTurnstileSession());
+    dom.rulesStartBtn.disabled = !(dom.agreeCheckbox.checked && hasVerification);
   }
 
   /* Live Landing Preview */
@@ -1292,10 +1330,13 @@
     soundEngine.queueEnter();
     startQueueFeedback();
     switchView('queue');
-    if (usePass && state.queuePass) {
-      transport.send({ t: 'join', turnstile: '', pass: state.queuePass });
+    const sess = getValidTurnstileSession();
+    if (sess) {
+      transport.send({ t: 'join', turnstile: '', session: sess.token, pass: state.queuePass || '' });
+    } else if (usePass && state.queuePass) {
+      transport.send({ t: 'join', turnstile: '', session: '', pass: state.queuePass });
     } else {
-      transport.send({ t: 'join', turnstile: state.turnstileToken || '', pass: state.queuePass || '' });
+      transport.send({ t: 'join', turnstile: state.turnstileToken || '', session: '', pass: state.queuePass || '' });
       resetTurnstile();
     }
   }

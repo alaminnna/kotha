@@ -11,6 +11,40 @@ pub const RESUME_TOKEN_TTL_SECS: u64 = 3600;
 /// Queue pass tokens allow a verified user to requeue without re-solving Turnstile.
 pub const QUEUE_PASS_TTL_SECS: u64 = 1800;
 
+/// Sign a long-lived Turnstile-verified session token (`<expiry_unix>.<hex_hmac>`).
+/// Returns `(token, expires_at_unix_millis)`.
+pub fn sign_session_token(secret: &str, ip_hash: &str, ttl_secs: u64) -> (String, u64) {
+    let expiry_secs = now_unix_secs().saturating_add(ttl_secs.max(60));
+    let payload = format!("tsess:{expiry_secs}:{ip_hash}");
+    let mut mac =
+        HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key length");
+    mac.update(payload.as_bytes());
+    let token = format!("{expiry_secs}.{}", hex::encode(mac.finalize().into_bytes()));
+    (token, expiry_secs.saturating_mul(1000))
+}
+
+/// Constant-time verification of a Turnstile-verified session token.
+pub fn verify_session_token(secret: &str, ip_hash: &str, token: &str) -> bool {
+    let Some((expiry_str, sig_hex)) = token.split_once('.') else {
+        return false;
+    };
+    let Ok(expiry) = expiry_str.parse::<u64>() else {
+        return false;
+    };
+    if now_unix_secs() > expiry {
+        return false;
+    }
+    let Ok(sig_bytes) = hex::decode(sig_hex) else {
+        return false;
+    };
+    let payload = format!("tsess:{expiry}:{ip_hash}");
+    let Ok(mut mac) = HmacSha256::new_from_slice(secret.as_bytes()) else {
+        return false;
+    };
+    mac.update(payload.as_bytes());
+    mac.verify_slice(&sig_bytes).is_ok()
+}
+
 pub fn sign_queue_pass(secret: &str, ip_hash: &str) -> String {
     let expiry = now_unix_secs() + QUEUE_PASS_TTL_SECS;
     let payload = format!("qpass:{expiry}:{ip_hash}");
@@ -175,5 +209,14 @@ mod tests {
         assert!(verify_queue_pass("super-secret-key-1234", "hash_xyz", &pass));
         assert!(!verify_queue_pass("super-secret-key-1234", "other_hash", &pass));
         assert!(!verify_queue_pass("wrong-secret-key-1234", "hash_xyz", &pass));
+    }
+
+    #[test]
+    fn sign_and_verify_session_token() {
+        let (tok, exp_ms) = sign_session_token("super-secret-key-1234", "hash_xyz", 43200);
+        assert!(exp_ms > now_unix_millis());
+        assert!(verify_session_token("super-secret-key-1234", "hash_xyz", &tok));
+        assert!(!verify_session_token("super-secret-key-1234", "other_hash", &tok));
+        assert!(!verify_session_token("wrong-secret-key-1234", "hash_xyz", &tok));
     }
 }

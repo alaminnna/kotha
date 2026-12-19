@@ -30,6 +30,8 @@ pub enum ClientToHub {
         #[serde(default)]
         turnstile: String,
         #[serde(default)]
+        session: String,
+        #[serde(default)]
         pass: String,
     },
 }
@@ -40,6 +42,8 @@ pub enum ClientToHub {
 pub enum HubToClient<'a> {
     #[serde(rename = "online")]
     Online { count: usize },
+    #[serde(rename = "session")]
+    Session { token: &'a str, expires_at: u64 },
     #[serde(rename = "match")]
     Match {
         worker: &'a str,
