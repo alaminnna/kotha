@@ -11,3 +11,4 @@ Ultra-fast, anonymous, zero-history 1-on-1 random text chat platform (**`kotha.d
 - **Hub + Worker:** Connect this repo to Render using [`render.yaml`](render.yaml).
 - **Frontend:** Cloudflare Pages with build output directory `web`.
 - **Updates:** Run `.\deploy.ps1` from PowerShell.
+"# kotha" 
