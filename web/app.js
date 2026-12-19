@@ -145,14 +145,12 @@
     chatRegionBadge: $('chat-region-badge'),
     connPill: $('conn-pill'),
     deskSoundBtn: $('desk-sound-btn'),
-    deskSaveBtn: $('desk-save-btn'),
     deskEndBtn: $('desk-end-btn'),
     chatMenuBtn: $('chat-menu-btn'),
     sheetBackdrop: $('sheet-backdrop'),
     sheetHandle: $('sheet-handle'),
     chatMenu: $('chat-menu'),
     menuEndBtn: $('menu-end-btn'),
-    menuSaveBtn: $('menu-save-btn'),
     menuSoundBtn: $('menu-sound-btn'),
     menuThemeBtn: $('menu-theme-btn'),
     menuAlertsBtn: $('menu-alerts-btn'),
@@ -565,19 +563,22 @@
       hubSocket = null;
       closeSocket(workerSocket);
       stopPing();
-      workerSocket = new WebSocket(workerUrl);
+      const ws = new WebSocket(workerUrl);
+      workerSocket = ws;
 
-      workerSocket.onopen = () => {
+      ws.onopen = () => {
+        if (workerSocket !== ws) return;
         attempts = 0;
         startPing();
         if (isResume && resumeSession) {
-          safeSend(workerSocket, { t: 'resume', room: resumeSession.room, token: resumeSession.token });
+          safeSend(ws, { t: 'resume', room: resumeSession.room, token: resumeSession.token });
         } else {
-          safeSend(workerSocket, { t: 'enter', room, token });
+          safeSend(ws, { t: 'enter', room, token });
         }
       };
 
-      workerSocket.onmessage = (evt) => {
+      ws.onmessage = (evt) => {
+        if (workerSocket !== ws) return;
         try {
           const msg = JSON.parse(evt.data);
           if (msg.t === 'resume_token' && msg.room && msg.token) {
@@ -590,11 +591,16 @@
         } catch {}
       };
 
-      workerSocket.onclose = () => {
+      ws.onclose = () => {
+        if (workerSocket !== ws) return;
         stopPing();
         workerSocket = null;
         if (!intentionallyClosed && resumeSession) {
           scheduleResume();
+        } else if (!intentionallyClosed && state.view === 'queue') {
+          clearTimeout(state.connectTimeoutId);
+          state.connectTimeoutId = null;
+          startMatchmaking(true);
         } else if (!intentionallyClosed) {
           handleTransportEvent({ t: 'partner_left' });
         }
@@ -687,7 +693,11 @@
     return {
       send(payload) {
         if (payload.t === 'join') {
-          if (workerSocket && workerSocket.readyState === WebSocket.OPEN) return false;
+          if (workerSocket) {
+            stopPing();
+            closeSocket(workerSocket);
+            workerSocket = null;
+          }
           connectHub(payload);
           return true;
         }
@@ -1426,28 +1436,6 @@
     dom.messageInput.focus({ preventScroll: true });
   }
 
-  function saveChatLocally() {
-    if (state.chatBuffer.length === 0) { showToast('No messages to save yet.'); return; }
-    const lines = [
-      `${CONFIG.BRAND_NAME} — Local Chat Transcript`,
-      `Exported: ${new Date().toLocaleString()}`,
-      '----------------------------------------',
-      '',
-      ...state.chatBuffer.map((m) => `[${formatClock(m.ts)}] ${m.sender === 'me' ? 'You' : m.sender === 'stranger' ? 'Stranger' : 'System'}: ${m.text}`),
-    ];
-    const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `kotha-chat-${new Date().toISOString().slice(0, 10)}.txt`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-    soundEngine.tap();
-    haptics.trigger('tap');
-    showToast('Transcript saved to your device.');
-  }
-
   /* Queue & Next */
   function startQueueFeedback() {
     stopQueueFeedback();
@@ -1767,7 +1755,6 @@
     dom.menuSoundBtn.addEventListener('click', toggleSoundPref);
     dom.menuAlertsBtn.addEventListener('click', toggleAlertsPref);
     dom.deskSoundBtn.addEventListener('click', toggleSoundPref);
-    dom.deskSaveBtn.addEventListener('click', saveChatLocally);
     dom.deskEndBtn.addEventListener('click', () => { endChatToLanding(); showToast('Chat ended.'); });
 
     dom.brandHomeBtn.addEventListener('click', () => {
@@ -1827,7 +1814,6 @@
     bindSheetDrag();
 
     dom.menuEndBtn.addEventListener('click', () => { closeChatMenu(); endChatToLanding(); showToast('Chat ended.'); });
-    dom.menuSaveBtn.addEventListener('click', () => { closeChatMenu(); saveChatLocally(); });
     dom.menuReportBtn.addEventListener('click', () => {
       closeChatMenu();
       transport.send({ t: 'report' });

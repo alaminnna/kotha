@@ -431,6 +431,20 @@ impl HubState {
                 (first, second)
             };
 
+            // Verify both channels are alive and have buffer capacity BEFORE sending either match frame
+            // so we never emit a dangling `match` and push the same user back into the queue.
+            let a_ready = !a.tx.is_closed() && a.tx.capacity() > 0;
+            let b_ready = !b.tx.is_closed() && b.tx.capacity() > 0;
+            if !a_ready || !b_ready {
+                let mut q = self.queue.lock().await;
+                if a_ready {
+                    q.push_front(a);
+                } else if b_ready {
+                    q.push_front(b);
+                }
+                continue;
+            }
+
             let room_id = gen_room_id();
             let token_a = sign_room_token(&self.config.hub_secret, &room_id, &a.ip_hash);
             let token_b = sign_room_token(&self.config.hub_secret, &room_id, &b.ip_hash);
@@ -455,19 +469,14 @@ impl HubState {
             let sent_a = a.tx.try_send(Message::Text(payload_a)).is_ok();
             let sent_b = b.tx.try_send(Message::Text(payload_b)).is_ok();
 
-            if sent_a && sent_b {
-                // Signal both Hub sockets to flush the match frame and close cleanly
+            if sent_a {
                 let _ = a.done_tx.send(());
+            }
+            if sent_b {
                 let _ = b.done_tx.send(());
+            }
+            if sent_a && sent_b {
                 return;
-            } else if sent_a && !sent_b {
-                let mut q = self.queue.lock().await;
-                q.push_front(a);
-                // Immediately retry with the next live waiter in the queue
-            } else if sent_b && !sent_a {
-                let mut q = self.queue.lock().await;
-                q.push_front(b);
-                // Immediately retry with the next live waiter in the queue
             }
         }
     }
