@@ -94,6 +94,7 @@
     queueSwapTimerId: null,
     queueSlowTimerId: null,
     nextRequeueFallbackTimer: null,
+    connectTimeoutId: null,
     matchTransitionTimer: null,
     connPillTimerId: null,
     unreadCount: 0,
@@ -622,6 +623,14 @@
             dom.queueTitle.textContent = 'Connecting...';
             dom.queueMeta.textContent = 'Joining chat room...';
             if (state.view === 'chat') setPartnerHeader('Connecting...', 'connected');
+            clearTimeout(state.connectTimeoutId);
+            state.connectTimeoutId = setTimeout(() => {
+              state.connectTimeoutId = null;
+              if (state.view === 'queue' && !state.partnerConnected) {
+                transport.disconnect();
+                startMatchmaking(true);
+              }
+            }, 4000);
             connectWorker(msg.worker, msg.room, msg.token, false);
           } else {
             handleTransportEvent(msg);
@@ -789,6 +798,8 @@
       case 'partner_joined': {
         clearTimeout(state.nextRequeueFallbackTimer);
         state.nextRequeueFallbackTimer = null;
+        clearTimeout(state.connectTimeoutId);
+        state.connectTimeoutId = null;
         stopQueueFeedback();
         dom.queueCard.classList.remove('is-matched');
         dom.queueTitle.textContent = 'Finding someone...';
@@ -1480,6 +1491,8 @@
   function startMatchmaking(usePass = false) {
     clearTimeout(state.nextRequeueFallbackTimer);
     state.nextRequeueFallbackTimer = null;
+    clearTimeout(state.connectTimeoutId);
+    state.connectTimeoutId = null;
     const activeBan = getActiveBan();
     if (activeBan) { renderBanOverlay(activeBan); return; }
     state.partnerConnected = false;
@@ -1543,7 +1556,7 @@
           transport.disconnect();
           startMatchmaking(true);
         }
-      }, 1500);
+      }, 1200);
       return;
     }
     clearResumeStorage();
@@ -1554,6 +1567,8 @@
   function endChatToLanding() {
     clearTimeout(state.nextRequeueFallbackTimer);
     state.nextRequeueFallbackTimer = null;
+    clearTimeout(state.connectTimeoutId);
+    state.connectTimeoutId = null;
     disarmNextConfirm();
     stopTypingSignal();
     stopQueueFeedback();
