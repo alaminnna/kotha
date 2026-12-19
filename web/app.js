@@ -350,20 +350,100 @@
 
   /* Cached Turnstile Session (12h default, issued once by Hub) */
   const SESSION_KEY = 'ts_session';
+  const RESUME_KEY = 'ts_resume';
+  const RESUME_MAX_AGE_MS = 60000;
+  let turnstileRetryTimer = null;
+  let resumeTimeoutId = null;
+
+  function readResumeStorage() {
+    try {
+      const raw = window.sessionStorage.getItem(RESUME_KEY);
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      if (!data || !data.workerUrl || !data.room || !data.token || !data.savedAt) return null;
+      if (Date.now() - Number(data.savedAt) > RESUME_MAX_AGE_MS) {
+        window.sessionStorage.removeItem(RESUME_KEY);
+        return null;
+      }
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
+  function writeResumeStorage(workerUrl, room, token) {
+    try {
+      window.sessionStorage.setItem(
+        RESUME_KEY,
+        JSON.stringify({ workerUrl, room, token, savedAt: Date.now() })
+      );
+    } catch {}
+  }
+
+  function clearResumeStorage() {
+    clearTimeout(resumeTimeoutId);
+    resumeTimeoutId = null;
+    try {
+      window.sessionStorage.removeItem(RESUME_KEY);
+    } catch {}
+  }
+
+  function syncRoute(viewName, push = false) {
+    try {
+      if (!window.history || typeof window.history.replaceState !== 'function') return;
+      const target = viewName === 'chat' ? '/chat' : '/';
+      if (window.location.pathname !== target) {
+        if (push && typeof window.history.pushState === 'function') {
+          window.history.pushState({ view: viewName }, '', target);
+        } else {
+          window.history.replaceState({ view: viewName }, '', target);
+        }
+      }
+    } catch {}
+  }
+
+  function normalizeExpiryMs(rawExpiry, token) {
+    const num = Number(rawExpiry);
+    if (Number.isFinite(num) && num > 0) {
+      return num < 10_000_000_000 ? num * 1000 : num;
+    }
+    if (typeof token === 'string') {
+      const dot = token.indexOf('.');
+      if (dot > 0) {
+        const secs = parseInt(token.slice(0, dot), 10);
+        if (Number.isFinite(secs) && secs > 0) return secs * 1000;
+      }
+    }
+    return 0;
+  }
+
+  function isSessionTokenValid(token) {
+    if (typeof token !== 'string') return false;
+    const dot = token.indexOf('.');
+    if (dot <= 0 || dot === token.length - 1) return false;
+    const expirySecs = parseInt(token.slice(0, dot), 10);
+    if (!Number.isFinite(expirySecs) || String(expirySecs) !== token.slice(0, dot)) return false;
+    return expirySecs > Math.floor(Date.now() / 1000) + 30;
+  }
 
   function getValidTurnstileSession() {
     const sess = readStorage(SESSION_KEY, null);
-    if (!sess || !sess.token || !sess.expiresAt) return null;
-    if (Date.now() >= Number(sess.expiresAt) - 60000) {
+    if (!sess) return null;
+    const token = typeof sess === 'string' ? sess : sess.token;
+    const expiresAt = typeof sess === 'string'
+      ? normalizeExpiryMs(0, token)
+      : normalizeExpiryMs(sess.expiresAt, token);
+    if (!isSessionTokenValid(token) || Date.now() + 30000 >= expiresAt) {
       removeStorage(SESSION_KEY);
       return null;
     }
-    return sess;
+    return { token, expiresAt };
   }
 
   function saveTurnstileSession(token, expiresAt) {
-    if (!token || !expiresAt) return;
-    writeStorage(SESSION_KEY, { token, expiresAt: Number(expiresAt) });
+    const normMs = normalizeExpiryMs(expiresAt, token);
+    if (!isSessionTokenValid(token) || normMs <= Date.now() + 30000) return;
+    writeStorage(SESSION_KEY, { token, expiresAt: normMs });
   }
 
   function clearTurnstileSession() {
@@ -372,8 +452,10 @@
 
   /* Live Cloudflare Turnstile */
   function renderTurnstile() {
+    clearTimeout(turnstileRetryTimer);
+    turnstileRetryTimer = null;
     if (!dom.turnstileContainer) return;
-    // Skip rendering widget if user already has a valid verified session token
+    // Skip rendering widget if user already has a valid unexpired session token
     if (getValidTurnstileSession()) {
       dom.turnstileContainer.hidden = true;
       state.turnstileToken = null;
@@ -381,7 +463,12 @@
       return;
     }
     dom.turnstileContainer.hidden = false;
-    if (!window.turnstile) return;
+    if (!window.turnstile) {
+      if (state.view === 'rules') {
+        turnstileRetryTimer = setTimeout(renderTurnstile, 250);
+      }
+      return;
+    }
     const theme = state.prefs.darkMode ? 'dark' : 'light';
     if (state.turnstileWidgetId !== null) {
       try { window.turnstile.remove(state.turnstileWidgetId); } catch {}
@@ -492,6 +579,7 @@
           const msg = JSON.parse(evt.data);
           if (msg.t === 'resume_token' && msg.room && msg.token) {
             resumeSession = { workerUrl, room: msg.room, token: msg.token };
+            writeResumeStorage(workerUrl, msg.room, msg.token);
             return;
           }
           if (msg.t === 'pong') return;
@@ -525,8 +613,10 @@
       hubSocket.onmessage = (evt) => {
         try {
           const msg = JSON.parse(evt.data);
-          if (msg.t === 'session' && msg.token && msg.expires_at) {
+          if (msg.t === 'session' && msg.token) {
             saveTurnstileSession(msg.token, msg.expires_at);
+            state.turnstileToken = null;
+            renderTurnstile();
             return;
           }
           if (msg.t === 'match' && msg.worker && msg.room && msg.token) {
@@ -567,17 +657,26 @@
         }
         if (payload.t === 'next') {
           resumeSession = null;
+          clearResumeStorage();
           if (workerSocket && workerSocket.readyState === WebSocket.OPEN) return safeSend(workerSocket, payload);
           if (lastJoinPayload) { connectHub(lastJoinPayload); return true; }
           return false;
         }
         if (payload.t === 'leave') {
           resumeSession = null;
+          clearResumeStorage();
           return safeSend(workerSocket, payload);
         }
         return safeSend(workerSocket, payload);
       },
       isOnWorker: () => Boolean(workerSocket && workerSocket.readyState === WebSocket.OPEN),
+      resumeFromStorage(saved) {
+        if (!saved || !saved.workerUrl || !saved.room || !saved.token) return;
+        intentionallyClosed = false;
+        attempts = 0;
+        resumeSession = { workerUrl: saved.workerUrl, room: saved.room, token: saved.token };
+        connectWorker(saved.workerUrl, saved.room, saved.token, true);
+      },
       tryReconnectNow() {
         if (intentionallyClosed || (workerSocket && workerSocket.readyState === WebSocket.OPEN)) return;
         attempts = 0;
@@ -622,10 +721,21 @@
           showToast(evt.msg, 'warn');
           if (evt.msg.includes('Human verification failed') && state.view === 'queue') {
             clearTurnstileSession();
+            resetTurnstile();
             state.queuePass = null;
             stopQueueFeedback();
             transport.disconnect();
             switchView('rules');
+          } else if (evt.msg.includes('Chat session expired')) {
+            const wasResuming = resumeTimeoutId !== null;
+            clearResumeStorage();
+            if (wasResuming) {
+              transport.disconnect();
+              state.partnerConnected = false;
+              resetChatMemory();
+              showToast('Previous chat ended.');
+              revealView('landing');
+            }
           }
         }
         break;
@@ -636,6 +746,11 @@
         showConnPill('Stranger reconnecting...');
         break;
       case 'partner_reconnected':
+        clearTimeout(resumeTimeoutId);
+        resumeTimeoutId = null;
+        state.partnerConnected = true;
+        setPartnerHeader('Chatting with a stranger', 'connected');
+        updateComposerState();
         showConnPill('Back online', true);
         flushOutboxNow();
         break;
@@ -689,16 +804,27 @@
       case 'seen':
         markLastSentAsSeen();
         break;
-      case 'partner_left':
+      case 'partner_left': {
+        const wasResuming = resumeTimeoutId !== null;
+        clearResumeStorage();
         state.partnerConnected = false;
         setTypingIndicator(false);
+        if (wasResuming) {
+          transport.disconnect();
+          resetChatMemory();
+          showToast('Previous chat ended.');
+          revealView('landing');
+          break;
+        }
         setPartnerHeader('Stranger disconnected', 'left');
         addSystemMessage('Stranger has disconnected. Tap Next to meet someone new.', 'warning');
         soundEngine.warning();
         haptics.trigger('warning');
         updateComposerState();
         break;
+      }
       case 'ban':
+        clearResumeStorage();
         applyBan(evt.until || Date.now() + CONFIG.LIMITS.BAN_DURATION_MS, evt.reason);
         break;
     }
@@ -748,6 +874,7 @@
     closeChatMenu();
     closeReactionPicker();
     if (!isChat) resetUnreadTitle();
+    syncRoute(nextView, isChat);
   }
 
   function switchView(nextView) {
@@ -1337,7 +1464,6 @@
       transport.send({ t: 'join', turnstile: '', session: '', pass: state.queuePass });
     } else {
       transport.send({ t: 'join', turnstile: state.turnstileToken || '', session: '', pass: state.queuePass || '' });
-      resetTurnstile();
     }
   }
 
@@ -1687,17 +1813,58 @@
     window.addEventListener('online', () => { showConnPill('Back online', true); transport.tryReconnectNow(); flushOutboxNow(); });
     window.addEventListener('offline', () => { if (state.view === 'chat') showConnPill('Reconnecting...'); });
     window.addEventListener('pageshow', (e) => { if (e.persisted) transport.tryReconnectNow(); });
+    window.addEventListener('popstate', () => {
+      if (window.location.pathname !== '/chat' && state.view === 'chat') {
+        endChatToLanding();
+        showToast('Chat ended.');
+      } else if (window.location.pathname !== '/chat' && state.view === 'queue') {
+        stopQueueFeedback();
+        transport.disconnect();
+        revealView('landing');
+      }
+    });
   }
 
   function init() {
     applyTheme(state.prefs.darkMode);
+    getValidTurnstileSession(); // Prune expired token immediately on load
     updateRulesStartButton();
     updateComposerState();
-    heroPreview.start();
     startStatsRefresh();
     bindEvents();
     const ban = getActiveBan();
-    if (ban) renderBanOverlay(ban);
+    if (ban) {
+      clearResumeStorage();
+      heroPreview.start();
+      renderBanOverlay(ban);
+      return;
+    }
+
+    const savedResume = readResumeStorage();
+    if (savedResume) {
+      revealView('chat');
+      state.partnerConnected = true;
+      setPartnerHeader('Reconnecting...', 'connected');
+      updateComposerState();
+      showConnPill('Reconnecting to your chat...');
+      transport.resumeFromStorage(savedResume);
+      resumeTimeoutId = setTimeout(() => {
+        if (!resumeTimeoutId) return;
+        clearResumeStorage();
+        transport.disconnect();
+        state.partnerConnected = false;
+        resetChatMemory();
+        showToast('Previous chat ended.');
+        revealView('landing');
+      }, 5000);
+      return;
+    }
+
+    if (window.location.pathname === '/chat') {
+      showToast('No active chat found.');
+      syncRoute('landing', false);
+    }
+    heroPreview.start();
   }
 
   init();
