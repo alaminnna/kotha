@@ -354,12 +354,16 @@ button:disabled {
 .brand-icon {
   display: grid;
   place-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+}
+
+.brand-logo-img {
   width: 32px;
-  height: 32px;
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid var(--accent-border);
+  height: auto;
+  display: block;
+  object-fit: contain;
 }
 
 .brand-name {
