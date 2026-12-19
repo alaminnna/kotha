@@ -16,6 +16,18 @@ services:
         value: "false"
       - key: BAN_DURATION_SECS
         value: "3600"
+      - key: MIN_AWAKE_WORKERS
+        value: "2"
+      - key: KEEP_ALIVE_INTERVAL_SECS
+        value: "300"
+      - key: SCALE_UP_THRESHOLD
+        value: "75"
+      - key: SCALE_DOWN_THRESHOLD
+        value: "35"
+      - key: SCALE_DOWN_COOLDOWN_SECS
+        value: "600"
+      - key: WAKE_COOLDOWN_SECS
+        value: "45"
       - key: HUB_SECRET
         generateValue: true
       - key: IP_HASH_SALT

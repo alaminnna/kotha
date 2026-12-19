@@ -7,7 +7,7 @@ use axum::Router;
 use dashmap::DashMap;
 use futures_util::{SinkExt, StreamExt};
 use rand::RngCore;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -23,8 +23,9 @@ use crate::proto::{
 };
 
 const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(15);
-const QUEUE_WAKE_THRESHOLD: Duration = Duration::from_secs(30);
-const WAKE_COOLDOWN: Duration = Duration::from_secs(60);
+const QUEUE_WAKE_THRESHOLD: Duration = Duration::from_secs(10);
+const SCALER_EVERY_TICKS: u32 = 3; // 3 * 5s = 15s evaluation interval
+const WORKER_SOFT_CAP_RATIO: f64 = 0.95;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Clone)]
@@ -33,6 +34,23 @@ struct WorkerInfo {
     capacity: usize,
     load: usize,
     last_hb: Instant,
+    draining: bool,
+}
+
+#[derive(Clone, Copy)]
+struct ClusterStats {
+    awake: usize,
+    total_load: usize,
+    total_capacity: usize,
+    util_pct: f64,
+}
+
+struct ScalerState {
+    /// Indices into `config.wake_urls` currently kept awake by the built-in pinger.
+    keep_alive: Vec<usize>,
+    last_keep_alive: HashMap<usize, Instant>,
+    last_wake: HashMap<usize, Instant>,
+    low_load_since: Option<Instant>,
 }
 
 #[derive(Clone)]
@@ -55,7 +73,7 @@ pub struct HubState {
     bans: DashMap<String, BanEntry>,
     conn_limiter: ConnLimiter,
     queue: Mutex<VecDeque<QueueEntry>>,
-    wake_last_sent: DashMap<String, Instant>,
+    scaler: Mutex<ScalerState>,
     online_tx: broadcast::Sender<String>,
     hub_clients: AtomicUsize,
 }
@@ -64,9 +82,12 @@ impl HubState {
     pub fn new(config: Config) -> Result<Arc<Self>, String> {
         let (online_tx, _) = broadcast::channel(16);
         let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(6))
+            .timeout(Duration::from_secs(5))
             .build()
             .map_err(|e| format!("Failed to build HTTP client: {e}"))?;
+
+        let min_awake = config.min_awake_workers.min(config.wake_urls.len());
+        let keep_alive: Vec<usize> = (0..min_awake).collect();
 
         Ok(Arc::new(Self {
             config,
@@ -75,7 +96,12 @@ impl HubState {
             bans: DashMap::new(),
             conn_limiter: ConnLimiter::new(),
             queue: Mutex::new(VecDeque::new()),
-            wake_last_sent: DashMap::new(),
+            scaler: Mutex::new(ScalerState {
+                keep_alive,
+                last_keep_alive: HashMap::new(),
+                last_wake: HashMap::new(),
+                low_load_since: None,
+            }),
             online_tx,
             hub_clients: AtomicUsize::new(0),
         }))
@@ -91,25 +117,32 @@ impl HubState {
         Some(entry.clone())
     }
 
-    fn pick_worker(&self) -> Option<String> {
-        let mut best: Option<(String, usize, usize)> = None;
-        for entry in self.workers.iter() {
-            let info = entry.value();
-            if info.last_hb.elapsed() > HEARTBEAT_TIMEOUT {
-                continue;
-            }
-            if info.load >= info.capacity {
-                continue;
-            }
-            match &best {
-                None => best = Some((info.url.clone(), info.load, info.capacity)),
-                Some((_, best_load, _)) if info.load < *best_load => {
-                    best = Some((info.url.clone(), info.load, info.capacity));
-                }
-                _ => {}
+    fn cluster_stats(&self) -> ClusterStats {
+        let mut awake = 0usize;
+        let mut total_load = 0usize;
+        let mut total_capacity = 0usize;
+        for w in self.workers.iter() {
+            if w.last_hb.elapsed() <= HEARTBEAT_TIMEOUT {
+                awake += 1;
+                total_load = total_load.saturating_add(w.load);
+                total_capacity = total_capacity.saturating_add(w.capacity);
             }
         }
-        best.map(|(url, _, _)| url)
+        let util_pct = if total_capacity > 0 {
+            (total_load as f64 / total_capacity as f64) * 100.0
+        } else {
+            0.0
+        };
+        ClusterStats {
+            awake,
+            total_load,
+            total_capacity,
+            util_pct,
+        }
+    }
+
+    fn pick_worker(&self) -> (Option<String>, bool) {
+        pick_worker_from_map(&self.workers)
     }
 
     fn total_online(&self) -> usize {
@@ -122,49 +155,236 @@ impl HubState {
         worker_load.saturating_add(self.hub_clients.load(Ordering::Relaxed))
     }
 
-    fn should_wake_sleeping_worker(&self, oldest_wait: Option<Duration>) -> bool {
-        if self.config.wake_urls.is_empty() {
+    fn has_healthy_worker_for_url(&self, wake_url: &str) -> bool {
+        let Some(target_host) = extract_host(wake_url) else {
             return false;
-        }
-        if let Some(wait) = oldest_wait {
-            if wait >= QUEUE_WAKE_THRESHOLD {
-                return true;
-            }
-        }
-        let mut total_load = 0usize;
-        let mut total_cap = 0usize;
-        for w in self.workers.iter() {
-            if w.last_hb.elapsed() <= HEARTBEAT_TIMEOUT {
-                total_load += w.load;
-                total_cap += w.capacity;
-            }
-        }
-        if total_cap == 0 {
-            return oldest_wait.is_some();
-        }
-        total_load * 10 >= total_cap * 8 // >= 80% capacity
+        };
+        self.workers.iter().any(|w| {
+            w.last_hb.elapsed() <= HEARTBEAT_TIMEOUT
+                && extract_host(&w.url)
+                    .map(|h| h.eq_ignore_ascii_case(target_host))
+                    .unwrap_or(false)
+        })
     }
 
-    fn trigger_wake_pings(self: &Arc<Self>) {
-        for url in &self.config.wake_urls {
-            let can_ping = match self.wake_last_sent.get(url) {
-                Some(last) => last.elapsed() >= WAKE_COOLDOWN,
-                None => true,
-            };
-            if !can_ping {
-                continue;
+    fn set_worker_draining_for_url(&self, wake_url: &str, draining: bool) {
+        let Some(target_host) = extract_host(wake_url) else {
+            return;
+        };
+        for mut w in self.workers.iter_mut() {
+            if extract_host(&w.url)
+                .map(|h| h.eq_ignore_ascii_case(target_host))
+                .unwrap_or(false)
+            {
+                w.draining = draining;
             }
-            self.wake_last_sent.insert(url.clone(), Instant::now());
-            let http = self.http.clone();
-            let target = url.clone();
-            tokio::spawn(async move {
-                let _ = http.get(&target).send().await;
-            });
+        }
+    }
+
+    fn fire_health_ping(&self, url: String) {
+        let http = self.http.clone();
+        tokio::spawn(async move {
+            let _ = http.get(&url).send().await;
+        });
+    }
+
+    fn wake_one_sleeper_async(self: &Arc<Self>) {
+        if self.config.wake_urls.is_empty() {
+            return;
+        }
+        let state = self.clone();
+        tokio::spawn(async move {
+            let stats = state.cluster_stats();
+            let wake_cooldown = Duration::from_secs(state.config.wake_cooldown_secs);
+            let mut to_ping: Option<(usize, String)> = None;
+            {
+                let mut scaler = state.scaler.lock().await;
+                scaler.low_load_since = None;
+                // Prefer waking the next sleeping URL outside the keep-alive set
+                for (idx, url) in state.config.wake_urls.iter().enumerate() {
+                    if scaler.keep_alive.contains(&idx) {
+                        continue;
+                    }
+                    let cooled = scaler
+                        .last_wake
+                        .get(&idx)
+                        .map(|t| t.elapsed() >= wake_cooldown)
+                        .unwrap_or(true);
+                    if !cooled {
+                        continue;
+                    }
+                    scaler.keep_alive.push(idx);
+                    scaler.last_wake.insert(idx, Instant::now());
+                    scaler.last_keep_alive.insert(idx, Instant::now());
+                    state.set_worker_draining_for_url(url, false);
+                    to_ping = Some((idx, url.clone()));
+                    break;
+                }
+            }
+            if let Some((idx, url)) = to_ping {
+                println!(
+                    "scaler: waking {} (util {:.1}%)",
+                    worker_label(&url, idx),
+                    stats.util_pct
+                );
+                state.fire_health_ping(url);
+            }
+        });
+    }
+
+    async fn evaluate_scaler(self: &Arc<Self>, oldest_wait: Option<Duration>) {
+        if self.config.wake_urls.is_empty() {
+            return;
+        }
+
+        let stats = self.cluster_stats();
+        let min_awake = self
+            .config
+            .min_awake_workers
+            .min(self.config.wake_urls.len());
+        let scale_up_pct = self.config.scale_up_threshold as f64;
+        let scale_down_pct = self.config.scale_down_threshold as f64;
+        let wake_cooldown = Duration::from_secs(self.config.wake_cooldown_secs);
+        let keep_alive_interval = Duration::from_secs(self.config.keep_alive_interval_secs.max(30));
+        let scale_down_cooldown = Duration::from_secs(self.config.scale_down_cooldown_secs);
+
+        let queue_pressured = oldest_wait
+            .map(|w| w >= QUEUE_WAKE_THRESHOLD)
+            .unwrap_or(false);
+        let load_high = stats.total_capacity > 0 && stats.util_pct >= scale_up_pct;
+        let below_min = stats.awake < min_awake;
+        let should_scale_up = below_min || load_high || queue_pressured;
+
+        let mut pings: Vec<String> = Vec::new();
+        let mut log_msg: Option<String> = None;
+
+        {
+            let mut scaler = self.scaler.lock().await;
+
+            // Always ensure baseline min_awake slots are in the keep-alive set
+            for idx in 0..min_awake {
+                if !scaler.keep_alive.contains(&idx) {
+                    scaler.keep_alive.push(idx);
+                }
+            }
+
+            if should_scale_up {
+                scaler.low_load_since = None;
+
+                // 1) First wake any keep-alive slot that is not yet registered/healthy
+                let mut woke = false;
+                for &idx in &scaler.keep_alive {
+                    let url = &self.config.wake_urls[idx];
+                    if self.has_healthy_worker_for_url(url) {
+                        continue;
+                    }
+                    let cooled = scaler
+                        .last_wake
+                        .get(&idx)
+                        .map(|t| t.elapsed() >= wake_cooldown)
+                        .unwrap_or(true);
+                    if cooled {
+                        scaler.last_wake.insert(idx, Instant::now());
+                        scaler.last_keep_alive.insert(idx, Instant::now());
+                        self.set_worker_draining_for_url(url, false);
+                        pings.push(url.clone());
+                        log_msg = Some(format!(
+                            "scaler: waking {} (util {:.1}%)",
+                            worker_label(url, idx),
+                            stats.util_pct
+                        ));
+                        woke = true;
+                        break;
+                    }
+                }
+
+                // 2) If cluster is hot or queue is waiting, wake the next extra sleeping worker
+                if !woke && (load_high || queue_pressured) {
+                    for (idx, url) in self.config.wake_urls.iter().enumerate() {
+                        if scaler.keep_alive.contains(&idx) {
+                            continue;
+                        }
+                        let cooled = scaler
+                            .last_wake
+                            .get(&idx)
+                            .map(|t| t.elapsed() >= wake_cooldown)
+                            .unwrap_or(true);
+                        if cooled {
+                            scaler.keep_alive.push(idx);
+                            scaler.last_wake.insert(idx, Instant::now());
+                            scaler.last_keep_alive.insert(idx, Instant::now());
+                            self.set_worker_draining_for_url(url, false);
+                            pings.push(url.clone());
+                            log_msg = Some(format!(
+                                "scaler: waking {} (util {:.1}%)",
+                                worker_label(url, idx),
+                                stats.util_pct
+                            ));
+                            break;
+                        }
+                    }
+                }
+            } else if scaler.keep_alive.len() > min_awake
+                && stats.total_capacity > 0
+                && stats.util_pct <= scale_down_pct
+                && !queue_pressured
+            {
+                let since = *scaler.low_load_since.get_or_insert_with(Instant::now);
+                if since.elapsed() >= scale_down_cooldown {
+                    // Drop the highest-index extra worker so it naturally sleeps after soft drain
+                    if let Some((pos, &drop_idx)) = scaler
+                        .keep_alive
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, &idx)| idx >= min_awake)
+                        .max_by_key(|(_, &idx)| idx)
+                    {
+                        scaler.keep_alive.remove(pos);
+                        scaler.last_keep_alive.remove(&drop_idx);
+                        scaler.low_load_since = None;
+                        let url = &self.config.wake_urls[drop_idx];
+                        self.set_worker_draining_for_url(url, true);
+                        log_msg = Some(format!(
+                            "scaler: cooling down {} (util {:.1}%)",
+                            worker_label(url, drop_idx),
+                            stats.util_pct
+                        ));
+                    }
+                }
+            } else {
+                scaler.low_load_since = None;
+            }
+
+            // Built-in UptimeRobot keep-alive pinger for active keep-alive slots
+            let now = Instant::now();
+            let active_indices = scaler.keep_alive.clone();
+            for idx in active_indices {
+                let due = scaler
+                    .last_keep_alive
+                    .get(&idx)
+                    .map(|t| t.elapsed() >= keep_alive_interval)
+                    .unwrap_or(true);
+                if due {
+                    scaler.last_keep_alive.insert(idx, now);
+                    pings.push(self.config.wake_urls[idx].clone());
+                }
+            }
+        }
+
+        if let Some(msg) = log_msg {
+            println!("{msg}");
+        }
+        for url in pings {
+            self.fire_health_ping(url);
         }
     }
 
     async fn try_match_pair(self: &Arc<Self>) {
-        let Some(worker_url) = self.pick_worker() else {
+        let (worker_opt, needs_wake) = self.pick_worker();
+        if needs_wake {
+            self.wake_one_sleeper_async();
+        }
+        let Some(worker_url) = worker_opt else {
             return;
         };
 
@@ -225,6 +445,69 @@ impl HubState {
     }
 }
 
+fn pick_worker_from_map(workers: &DashMap<String, WorkerInfo>) -> (Option<String>, bool) {
+    let mut best_preferred: Option<(String, f64)> = None;
+    let mut best_fallback: Option<(String, f64)> = None;
+
+    for entry in workers.iter() {
+        let info = entry.value();
+        if info.last_hb.elapsed() > HEARTBEAT_TIMEOUT || info.load >= info.capacity {
+            continue;
+        }
+        let ratio = info.load as f64 / info.capacity.max(1) as f64;
+        if !info.draining && ratio < WORKER_SOFT_CAP_RATIO {
+            match &best_preferred {
+                None => best_preferred = Some((info.url.clone(), ratio)),
+                Some((_, best_ratio)) if ratio < *best_ratio => {
+                    best_preferred = Some((info.url.clone(), ratio));
+                }
+                _ => {}
+            }
+        } else {
+            match &best_fallback {
+                None => best_fallback = Some((info.url.clone(), ratio)),
+                Some((_, best_ratio)) if ratio < *best_ratio => {
+                    best_fallback = Some((info.url.clone(), ratio));
+                }
+                _ => {}
+            }
+        }
+    }
+
+    if let Some((url, _)) = best_preferred {
+        (Some(url), false)
+    } else if let Some((url, _)) = best_fallback {
+        (Some(url), true)
+    } else {
+        (None, true)
+    }
+}
+
+fn extract_host(url: &str) -> Option<&str> {
+    let rest = url
+        .split_once("://")
+        .map(|(_, r)| r)
+        .unwrap_or(url);
+    let host_port = rest.split('/').next()?;
+    let host = host_port.split(':').next()?;
+    if host.is_empty() {
+        None
+    } else {
+        Some(host)
+    }
+}
+
+fn worker_label(url: &str, idx: usize) -> String {
+    if let Some(host) = extract_host(url) {
+        if let Some(first) = host.split('.').next() {
+            if !first.is_empty() {
+                return first.to_string();
+            }
+        }
+    }
+    format!("w{}", idx + 1)
+}
+
 fn gen_room_id() -> String {
     let mut bytes = [0u8; 8];
     rand::thread_rng().fill_bytes(&mut bytes);
@@ -235,12 +518,14 @@ pub async fn run_hub(config: Config) -> Result<(), String> {
     let port = config.port;
     let state = HubState::new(config)?;
 
-    // Background janitor: prune dead workers, expired bans, broadcast online count, wake sleepers
+    // Background janitor: prune dead workers, expired bans, broadcast online count, auto-scale
     let bg_state = state.clone();
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(5));
+        let mut tick: u32 = 0;
         loop {
             interval.tick().await;
+            tick = tick.wrapping_add(1);
 
             // Remove stale workers (>15s without heartbeat)
             bg_state
@@ -270,8 +555,10 @@ pub async fn run_hub(config: Config) -> Result<(), String> {
                 }
                 q.front().map(|e| e.enqueued_at.elapsed())
             };
-            if bg_state.should_wake_sleeping_worker(oldest_wait) {
-                bg_state.trigger_wake_pings();
+
+            // Evaluate auto-scaler & keep-alive pinger immediately on tick 1, then every 15s
+            if tick == 1 || tick % SCALER_EVERY_TICKS == 0 {
+                bg_state.evaluate_scaler(oldest_wait).await;
             }
 
             // Retry pairing in case a worker just woke up
@@ -303,8 +590,24 @@ pub async fn run_hub(config: Config) -> Result<(), String> {
     Ok(())
 }
 
-async fn health_handler() -> impl IntoResponse {
-    (StatusCode::OK, "ok")
+async fn health_handler(State(state): State<Arc<HubState>>) -> impl IntoResponse {
+    let stats = state.cluster_stats();
+    let util_pct = (stats.util_pct * 10.0).round() / 10.0;
+    let min_awake = state
+        .config
+        .min_awake_workers
+        .min(state.config.wake_urls.len());
+    (
+        StatusCode::OK,
+        axum::Json(serde_json::json!({
+            "ok": true,
+            "awake": stats.awake,
+            "min_awake": min_awake,
+            "total_load": stats.total_load,
+            "capacity": stats.total_capacity,
+            "util_pct": util_pct,
+        })),
+    )
 }
 
 async fn client_ws_handler(
@@ -485,6 +788,7 @@ async fn handle_worker_control(socket: WebSocket, state: Arc<HubState>) {
                         capacity: capacity.max(1),
                         load: 0,
                         last_hb: Instant::now(),
+                        draining: false,
                     },
                 );
                 registered_id = Some(id);
@@ -540,5 +844,79 @@ pub async fn shutdown_signal() {
     tokio::select! {
         _ = ctrl_c => {},
         _ = terminate => {},
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pick_worker_prefers_lowest_load_ratio() {
+        let map = DashMap::new();
+        map.insert(
+            "w1".to_string(),
+            WorkerInfo {
+                url: "wss://w1.kotha.dpdns.org/ws".to_string(),
+                capacity: 1000,
+                load: 500, // 50%
+                last_hb: Instant::now(),
+                draining: false,
+            },
+        );
+        map.insert(
+            "w2".to_string(),
+            WorkerInfo {
+                url: "wss://w2.kotha.dpdns.org/ws".to_string(),
+                capacity: 2000,
+                load: 600, // 30% (higher raw load, lower ratio)
+                last_hb: Instant::now(),
+                draining: false,
+            },
+        );
+        let (picked, needs_wake) = pick_worker_from_map(&map);
+        assert_eq!(picked.as_deref(), Some("wss://w2.kotha.dpdns.org/ws"));
+        assert!(!needs_wake);
+    }
+
+    #[test]
+    fn pick_worker_skips_draining_and_falls_back() {
+        let map = DashMap::new();
+        map.insert(
+            "w1".to_string(),
+            WorkerInfo {
+                url: "wss://w1.kotha.dpdns.org/ws".to_string(),
+                capacity: 1000,
+                load: 100,
+                last_hb: Instant::now(),
+                draining: true,
+            },
+        );
+        map.insert(
+            "w2".to_string(),
+            WorkerInfo {
+                url: "wss://w2.kotha.dpdns.org/ws".to_string(),
+                capacity: 1000,
+                load: 960, // >= 95%
+                last_hb: Instant::now(),
+                draining: false,
+            },
+        );
+        let (picked, needs_wake) = pick_worker_from_map(&map);
+        assert_eq!(picked.as_deref(), Some("wss://w1.kotha.dpdns.org/ws"));
+        assert!(needs_wake);
+    }
+
+    #[test]
+    fn extract_host_matches_https_and_wss() {
+        assert_eq!(
+            extract_host("https://w1.kotha.dpdns.org/health"),
+            Some("w1.kotha.dpdns.org")
+        );
+        assert_eq!(
+            extract_host("wss://w1.kotha.dpdns.org/ws"),
+            Some("w1.kotha.dpdns.org")
+        );
+        assert_eq!(worker_label("https://w3.kotha.dpdns.org/health", 2), "w3");
     }
 }

@@ -19,6 +19,12 @@ pub struct Config {
     pub turnstile_bypass: bool,
     pub wake_urls: Vec<String>,
     pub ban_duration_secs: u64,
+    pub min_awake_workers: usize,
+    pub keep_alive_interval_secs: u64,
+    pub scale_up_threshold: u8,
+    pub scale_down_threshold: u8,
+    pub scale_down_cooldown_secs: u64,
+    pub wake_cooldown_secs: u64,
 
     // Worker-only
     pub worker_id: String,
@@ -80,6 +86,38 @@ impl Config {
             .trim()
             .parse()
             .map_err(|_| "BAN_DURATION_SECS must be a positive integer".to_string())?;
+        let min_awake_workers: usize = env::var("MIN_AWAKE_WORKERS")
+            .unwrap_or_else(|_| "2".to_string())
+            .trim()
+            .parse()
+            .map_err(|_| "MIN_AWAKE_WORKERS must be a non-negative integer".to_string())?;
+        let keep_alive_interval_secs: u64 = env::var("KEEP_ALIVE_INTERVAL_SECS")
+            .unwrap_or_else(|_| "300".to_string())
+            .trim()
+            .parse()
+            .map_err(|_| "KEEP_ALIVE_INTERVAL_SECS must be a positive integer".to_string())?;
+        let scale_up_threshold: u8 = env::var("SCALE_UP_THRESHOLD")
+            .unwrap_or_else(|_| "75".to_string())
+            .trim()
+            .parse::<u8>()
+            .map_err(|_| "SCALE_UP_THRESHOLD must be an integer between 1 and 100".to_string())?
+            .clamp(1, 100);
+        let scale_down_threshold: u8 = env::var("SCALE_DOWN_THRESHOLD")
+            .unwrap_or_else(|_| "35".to_string())
+            .trim()
+            .parse::<u8>()
+            .map_err(|_| "SCALE_DOWN_THRESHOLD must be an integer between 0 and 100".to_string())?
+            .clamp(0, 100);
+        let scale_down_cooldown_secs: u64 = env::var("SCALE_DOWN_COOLDOWN_SECS")
+            .unwrap_or_else(|_| "600".to_string())
+            .trim()
+            .parse()
+            .map_err(|_| "SCALE_DOWN_COOLDOWN_SECS must be a non-negative integer".to_string())?;
+        let wake_cooldown_secs: u64 = env::var("WAKE_COOLDOWN_SECS")
+            .unwrap_or_else(|_| "45".to_string())
+            .trim()
+            .parse()
+            .map_err(|_| "WAKE_COOLDOWN_SECS must be a non-negative integer".to_string())?;
 
         let worker_id = env::var("WORKER_ID")
             .unwrap_or_else(|_| "worker-1".to_string())
@@ -119,6 +157,12 @@ impl Config {
             turnstile_bypass,
             wake_urls,
             ban_duration_secs,
+            min_awake_workers,
+            keep_alive_interval_secs,
+            scale_up_threshold,
+            scale_down_threshold,
+            scale_down_cooldown_secs,
+            wake_cooldown_secs,
             worker_id,
             hub_url,
             public_url,

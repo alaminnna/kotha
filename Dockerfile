@@ -1,5 +1,5 @@
 # Stage 1: Build static-linked slim release binary
-FROM rust:1.82-bookworm AS builder
+FROM rust:1-bookworm AS builder
 
 WORKDIR /app
 
