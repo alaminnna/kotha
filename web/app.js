@@ -91,6 +91,7 @@
     menuCloseTimer: null,
     modalCloseTimer: null,
     queueHintTimerId: null,
+    queueSwapTimerId: null,
     queueSlowTimerId: null,
     matchTransitionTimer: null,
     connPillTimerId: null,
@@ -1432,15 +1433,21 @@
   /* Queue & Next */
   function startQueueFeedback() {
     stopQueueFeedback();
-    dom.queueCard.classList.remove('is-matched');
+    if (dom.queueCard.classList.contains('is-matched')) return;
     dom.queueTitle.textContent = 'Finding someone...';
     const lines = [`${formatNumber(state.onlineCount)} online`, 'Looking for an open chat...', 'Almost there...'];
     let idx = 0;
     dom.queueMeta.textContent = lines[0];
     state.queueHintTimerId = setInterval(() => {
+      if (dom.queueCard.classList.contains('is-matched')) {
+        stopQueueFeedback();
+        return;
+      }
       idx = (idx + 1) % lines.length;
       dom.queueMeta.classList.add('is-swapping');
-      setTimeout(() => {
+      clearTimeout(state.queueSwapTimerId);
+      state.queueSwapTimerId = setTimeout(() => {
+        state.queueSwapTimerId = null;
         if (state.queueHintTimerId && !dom.queueCard.classList.contains('is-matched')) {
           dom.queueMeta.textContent = lines[idx];
           dom.queueMeta.classList.remove('is-swapping');
@@ -1456,9 +1463,11 @@
 
   function stopQueueFeedback() {
     clearInterval(state.queueHintTimerId);
+    clearTimeout(state.queueSwapTimerId);
     clearTimeout(state.queueSlowTimerId);
     clearTimeout(state.matchTransitionTimer);
-    state.queueHintTimerId = state.queueSlowTimerId = state.matchTransitionTimer = null;
+    state.queueHintTimerId = state.queueSwapTimerId = state.queueSlowTimerId = state.matchTransitionTimer = null;
+    if (dom.queueMeta) dom.queueMeta.classList.remove('is-swapping');
   }
 
   function startMatchmaking(usePass = false) {
