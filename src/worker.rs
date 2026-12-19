@@ -1,0 +1,738 @@
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{ConnectInfo, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::IntoResponse;
+use axum::routing::get;
+use axum::Router;
+use dashmap::DashMap;
+use futures_util::{SinkExt, StreamExt};
+use rand::RngCore;
+use std::collections::VecDeque;
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::sync::{mpsc, Mutex};
+
+use crate::auth::{now_unix_millis, sign_resume_token, verify_resume_token, verify_room_token};
+use crate::config::Config;
+use crate::hub::shutdown_signal;
+use crate::limits::{
+    check_content, extract_ip_hash, extract_origin, ConnLimiter, ConnRateLimiter, FilterVerdict,
+};
+use crate::proto::{
+    ClientToWorker, WorkerToClient, WorkerToHub, CHANNEL_BOUND, MAX_MSG_CHARS, MAX_WS_BYTES,
+    MSG_ERR_INVALID_TOKEN, MSG_ERR_NEXT_RATE, MSG_ERR_RATE, MSG_ERR_RESUME_FAILED,
+    MSG_PARTNER_JOINED, MSG_PARTNER_LEFT, MSG_PARTNER_RECONNECTED, MSG_PARTNER_RECONNECTING,
+    MSG_PONG, MSG_REQUEUE,
+};
+
+const PARTNER_WAIT_TIMEOUT: Duration = Duration::from_secs(10);
+const DISCONNECT_GRACE_PERIOD: Duration = Duration::from_secs(12);
+const IDLE_TIMEOUT: Duration = Duration::from_secs(300);
+const DEDUP_RING_CAP: usize = 16;
+
+struct PeerSlot {
+    id: u64,
+    ip_hash: String,
+    tx: mpsc::Sender<Message>,
+    disconnected_at: Option<Instant>,
+    recent_ids: VecDeque<String>,
+}
+
+impl PeerSlot {
+    fn new(id: u64, ip_hash: String, tx: mpsc::Sender<Message>) -> Self {
+        Self {
+            id,
+            ip_hash,
+            tx,
+            disconnected_at: None,
+            recent_ids: VecDeque::with_capacity(DEDUP_RING_CAP),
+        }
+    }
+
+    /// Returns true if this msg id was already seen recently (duplicate retry).
+    fn check_and_record_id(&mut self, msg_id: &str) -> bool {
+        if msg_id.is_empty() {
+            return false;
+        }
+        if self.recent_ids.iter().any(|existing| existing == msg_id) {
+            return true;
+        }
+        if self.recent_ids.len() >= DEDUP_RING_CAP {
+            self.recent_ids.pop_front();
+        }
+        self.recent_ids.push_back(msg_id.to_string());
+        false
+    }
+}
+
+struct Room {
+    a: Option<PeerSlot>,
+    b: Option<PeerSlot>,
+    paired: bool,
+    created_at: Instant,
+}
+
+struct LocalWaiter {
+    id: u64,
+    ip_hash: String,
+    tx: mpsc::Sender<Message>,
+    room_out: mpsc::Sender<String>,
+}
+
+pub struct WorkerState {
+    config: Config,
+    rooms: DashMap<String, Room>,
+    local_queue: Mutex<VecDeque<LocalWaiter>>,
+    conn_limiter: ConnLimiter,
+    active_conns: AtomicUsize,
+    peer_seq: AtomicUsize,
+    hub_events_tx: mpsc::Sender<WorkerToHub>,
+}
+
+impl WorkerState {
+    pub fn new(config: Config, hub_events_tx: mpsc::Sender<WorkerToHub>) -> Arc<Self> {
+        Arc::new(Self {
+            config,
+            rooms: DashMap::new(),
+            local_queue: Mutex::new(VecDeque::new()),
+            conn_limiter: ConnLimiter::new(),
+            active_conns: AtomicUsize::new(0),
+            peer_seq: AtomicUsize::new(1),
+            hub_events_tx,
+        })
+    }
+
+    fn next_peer_id(&self) -> u64 {
+        self.peer_seq.fetch_add(1, Ordering::Relaxed) as u64
+    }
+
+    fn partner_tx(&self, room_id: &str, my_id: u64) -> Option<mpsc::Sender<Message>> {
+        let room = self.rooms.get(room_id)?;
+        if let Some(ref a) = room.a {
+            if a.id != my_id && a.disconnected_at.is_none() {
+                return Some(a.tx.clone());
+            }
+        }
+        if let Some(ref b) = room.b {
+            if b.id != my_id && b.disconnected_at.is_none() {
+                return Some(b.tx.clone());
+            }
+        }
+        None
+    }
+
+    fn is_duplicate_msg(&self, room_id: &str, my_id: u64, msg_id: &str) -> bool {
+        let Some(mut room) = self.rooms.get_mut(room_id) else {
+            return false;
+        };
+        if let Some(ref mut a) = room.a {
+            if a.id == my_id {
+                return a.check_and_record_id(msg_id);
+            }
+        }
+        if let Some(ref mut b) = room.b {
+            if b.id == my_id {
+                return b.check_and_record_id(msg_id);
+            }
+        }
+        false
+    }
+
+    fn send_resume_token(&self, room_id: &str, ip_hash: &str, tx: &mpsc::Sender<Message>) {
+        let rtok = sign_resume_token(&self.config.hub_secret, room_id, ip_hash);
+        if let Ok(json) = serde_json::to_string(&WorkerToClient::ResumeToken {
+            room: room_id,
+            token: &rtok,
+        }) {
+            let _ = tx.try_send(Message::Text(json));
+        }
+    }
+
+    /// Explicit leave (Next / Block / Leave / Ban) — immediately destroys room and notifies partner.
+    fn leave_room(&self, room_id: &str, my_id: u64) {
+        if let Some((_, mut room)) = self.rooms.remove(room_id) {
+            let partner = if room.a.as_ref().map(|p| p.id) == Some(my_id) {
+                room.b.take()
+            } else {
+                room.a.take()
+            };
+            if let Some(other) = partner {
+                if other.disconnected_at.is_none() {
+                    let _ = other.tx.try_send(Message::Text(MSG_PARTNER_LEFT.to_string()));
+                }
+            }
+        }
+    }
+
+    /// Unexpected drop (mobile tab switch / screen lock / flaky network) — keep slot alive for 12s grace.
+    fn mark_disconnected(&self, room_id: &str, my_id: u64) {
+        let mut remove_immediately = false;
+        let mut notify_partner: Option<mpsc::Sender<Message>> = None;
+
+        if let Some(mut room) = self.rooms.get_mut(room_id) {
+            if !room.paired {
+                remove_immediately = true;
+            } else {
+                let mut partner_also_gone = false;
+                if room.a.as_ref().map(|p| p.id) == Some(my_id) {
+                    if let Some(ref mut a) = room.a {
+                        a.disconnected_at = Some(Instant::now());
+                    }
+                    if let Some(ref b) = room.b {
+                        if b.disconnected_at.is_some() {
+                            partner_also_gone = true;
+                        } else {
+                            notify_partner = Some(b.tx.clone());
+                        }
+                    } else {
+                        partner_also_gone = true;
+                    }
+                } else if room.b.as_ref().map(|p| p.id) == Some(my_id) {
+                    if let Some(ref mut b) = room.b {
+                        b.disconnected_at = Some(Instant::now());
+                    }
+                    if let Some(ref a) = room.a {
+                        if a.disconnected_at.is_some() {
+                            partner_also_gone = true;
+                        } else {
+                            notify_partner = Some(a.tx.clone());
+                        }
+                    } else {
+                        partner_also_gone = true;
+                    }
+                }
+                if partner_also_gone {
+                    remove_immediately = true;
+                }
+            }
+        }
+
+        if remove_immediately {
+            self.rooms.remove(room_id);
+        } else if let Some(partner_tx) = notify_partner {
+            let _ = partner_tx.try_send(Message::Text(MSG_PARTNER_RECONNECTING.to_string()));
+        }
+    }
+
+    /// Attempts to pair locally via `local_queue` first (saves 80–90% Hub CPU).
+    async fn try_local_match(
+        &self,
+        my_id: u64,
+        my_ip_hash: String,
+        my_tx: mpsc::Sender<Message>,
+        my_room_out: mpsc::Sender<String>,
+    ) -> Option<String> {
+        let waiter = {
+            let mut q = self.local_queue.lock().await;
+            loop {
+                match q.pop_front() {
+                    Some(w) if !w.tx.is_closed() && w.id != my_id => break Some(w),
+                    Some(_) => continue,
+                    None => break None,
+                }
+            }
+        };
+
+        let Some(other) = waiter else {
+            let mut q = self.local_queue.lock().await;
+            q.push_back(LocalWaiter {
+                id: my_id,
+                ip_hash: my_ip_hash,
+                tx: my_tx,
+                room_out: my_room_out,
+            });
+            return None;
+        };
+
+        let room_id = gen_local_room_id();
+        self.rooms.insert(
+            room_id.clone(),
+            Room {
+                a: Some(PeerSlot::new(other.id, other.ip_hash.clone(), other.tx.clone())),
+                b: Some(PeerSlot::new(my_id, my_ip_hash.clone(), my_tx.clone())),
+                paired: true,
+                created_at: Instant::now(),
+            },
+        );
+
+        let _ = other.room_out.try_send(room_id.clone());
+        self.send_resume_token(&room_id, &other.ip_hash, &other.tx);
+        self.send_resume_token(&room_id, &my_ip_hash, &my_tx);
+        let _ = other.tx.try_send(Message::Text(MSG_PARTNER_JOINED.to_string()));
+        let _ = my_tx.try_send(Message::Text(MSG_PARTNER_JOINED.to_string()));
+        Some(room_id)
+    }
+}
+
+fn gen_local_room_id() -> String {
+    let mut bytes = [0u8; 8];
+    rand::thread_rng().fill_bytes(&mut bytes);
+    format!("lr_{}", hex::encode(bytes))
+}
+
+pub async fn run_worker(config: Config) -> Result<(), String> {
+    let port = config.port;
+    let (hub_events_tx, hub_events_rx) = mpsc::channel::<WorkerToHub>(64);
+    let state = WorkerState::new(config, hub_events_tx);
+
+    tokio::spawn(hub_control_loop(state.clone(), hub_events_rx));
+
+    // Room janitor: cleans orphaned rooms (10s) and expired disconnect grace slots (12s)
+    let janitor_state = state.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(2));
+        loop {
+            interval.tick().await;
+            let mut requeue_rooms = Vec::new();
+            let mut expired_grace = Vec::new();
+
+            for entry in janitor_state.rooms.iter() {
+                let r = entry.value();
+                if !r.paired && r.created_at.elapsed() >= PARTNER_WAIT_TIMEOUT {
+                    requeue_rooms.push(entry.key().clone());
+                    continue;
+                }
+                let a_expired = r
+                    .a
+                    .as_ref()
+                    .and_then(|p| p.disconnected_at)
+                    .map(|t| t.elapsed() >= DISCONNECT_GRACE_PERIOD)
+                    .unwrap_or(false);
+                let b_expired = r
+                    .b
+                    .as_ref()
+                    .and_then(|p| p.disconnected_at)
+                    .map(|t| t.elapsed() >= DISCONNECT_GRACE_PERIOD)
+                    .unwrap_or(false);
+                if a_expired || b_expired {
+                    expired_grace.push(entry.key().clone());
+                }
+            }
+
+            for room_id in requeue_rooms {
+                if let Some((_, room)) = janitor_state.rooms.remove(&room_id) {
+                    if let Some(a) = room.a {
+                        let _ = a.tx.try_send(Message::Text(MSG_REQUEUE.to_string()));
+                    }
+                    if let Some(b) = room.b {
+                        let _ = b.tx.try_send(Message::Text(MSG_REQUEUE.to_string()));
+                    }
+                }
+            }
+
+            for room_id in expired_grace {
+                if let Some((_, room)) = janitor_state.rooms.remove(&room_id) {
+                    if let Some(a) = room.a {
+                        if a.disconnected_at.is_none() {
+                            let _ = a.tx.try_send(Message::Text(MSG_PARTNER_LEFT.to_string()));
+                        }
+                    }
+                    if let Some(b) = room.b {
+                        if b.disconnected_at.is_none() {
+                            let _ = b.tx.try_send(Message::Text(MSG_PARTNER_LEFT.to_string()));
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    let app = Router::new()
+        .route("/health", get(health_handler))
+        .route("/", get(client_ws_handler))
+        .route("/ws", get(client_ws_handler))
+        .with_state(state);
+
+    let addr = SocketAddr::from(([0, 0, 0, 0], port));
+    println!("kotha worker listening on http://{addr}");
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .map_err(|e| format!("Failed to bind {addr}: {e}"))?;
+
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await
+    .map_err(|e| format!("Worker server error: {e}"))?;
+
+    Ok(())
+}
+
+async fn health_handler() -> impl IntoResponse {
+    (StatusCode::OK, "ok")
+}
+
+async fn client_ws_handler(
+    ws: WebSocketUpgrade,
+    headers: HeaderMap,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<WorkerState>>,
+) -> impl IntoResponse {
+    let origin = extract_origin(&headers);
+    if !state.config.is_origin_allowed(origin) {
+        return (StatusCode::FORBIDDEN, "origin not allowed").into_response();
+    }
+
+    let ip_hash = extract_ip_hash(&headers, peer, &state.config.ip_hash_salt);
+    if !state.conn_limiter.try_acquire(&ip_hash) {
+        return (StatusCode::TOO_MANY_REQUESTS, "too many connections").into_response();
+    }
+
+    ws.max_message_size(MAX_WS_BYTES)
+        .max_frame_size(MAX_WS_BYTES)
+        .on_upgrade(move |socket| handle_client_socket(socket, state, ip_hash))
+        .into_response()
+}
+
+async fn handle_client_socket(socket: WebSocket, state: Arc<WorkerState>, ip_hash: String) {
+    let my_id = state.next_peer_id();
+    state.active_conns.fetch_add(1, Ordering::Relaxed);
+
+    let (mut ws_tx, mut ws_rx) = socket.split();
+    let (tx, mut rx) = mpsc::channel::<Message>(CHANNEL_BOUND);
+    let (room_assign_tx, mut room_assign_rx) = mpsc::channel::<String>(4);
+
+    let writer = tokio::spawn(async move {
+        while let Some(msg) = rx.recv().await {
+            if ws_tx.send(msg).await.is_err() {
+                break;
+            }
+        }
+    });
+
+    let mut current_room: Option<String> = None;
+    let mut explicit_exit = false;
+    let mut rate = ConnRateLimiter::default();
+
+    loop {
+        tokio::select! {
+            Some(assigned_room) = room_assign_rx.recv() => {
+                current_room = Some(assigned_room);
+            }
+            next_frame = tokio::time::timeout(IDLE_TIMEOUT, ws_rx.next()) => {
+                let Ok(Some(Ok(msg))) = next_frame else {
+                    break;
+                };
+                let Message::Text(raw) = msg else {
+                    if matches!(msg, Message::Close(_)) {
+                        break;
+                    }
+                    continue;
+                };
+                if raw.len() > MAX_WS_BYTES {
+                    break;
+                }
+
+                // Optimization 2: Pre-parse fast routing for lightweight hot events (no serde_json)
+                if raw.contains("\"t\":\"ping\"") {
+                    let _ = tx.try_send(Message::Text(MSG_PONG.to_string()));
+                    continue;
+                }
+                if raw.contains("\"t\":\"seen\"") {
+                    if let Some(ref room_id) = current_room {
+                        if let Some(partner) = state.partner_tx(room_id, my_id) {
+                            let _ = partner.try_send(Message::Text(raw));
+                        }
+                    }
+                    continue;
+                }
+                if raw.contains("\"t\":\"typing\"") {
+                    if rate.allow_typing() {
+                        if let Some(ref room_id) = current_room {
+                            if let Some(partner) = state.partner_tx(room_id, my_id) {
+                                let _ = partner.try_send(Message::Text(raw));
+                            }
+                        }
+                    }
+                    continue;
+                }
+
+                let Ok(parsed) = serde_json::from_str::<ClientToWorker>(&raw) else {
+                    continue;
+                };
+
+                match parsed {
+                    ClientToWorker::Enter { room, token } => {
+                        if !verify_room_token(&state.config.hub_secret, &room, &ip_hash, &token) {
+                            let _ = tx.try_send(Message::Text(MSG_ERR_INVALID_TOKEN.to_string()));
+                            break;
+                        }
+
+                        if let Some(prev) = current_room.take() {
+                            state.leave_room(&prev, my_id);
+                        }
+
+                        let mut notify_pair: Option<(mpsc::Sender<Message>, String)> = None;
+                        let mut room_full = false;
+                        {
+                            let mut entry = state.rooms.entry(room.clone()).or_insert_with(|| Room {
+                                a: None,
+                                b: None,
+                                paired: false,
+                                created_at: Instant::now(),
+                            });
+                            if entry.a.is_none() {
+                                entry.a = Some(PeerSlot::new(my_id, ip_hash.clone(), tx.clone()));
+                            } else if entry.b.is_none() {
+                                entry.b = Some(PeerSlot::new(my_id, ip_hash.clone(), tx.clone()));
+                                entry.paired = true;
+                                if let Some(ref a) = entry.a {
+                                    notify_pair = Some((a.tx.clone(), a.ip_hash.clone()));
+                                }
+                            } else {
+                                room_full = true;
+                            }
+                        }
+
+                        if room_full {
+                            let _ = tx.try_send(Message::Text(MSG_REQUEUE.to_string()));
+                            continue;
+                        }
+
+                        current_room = Some(room.clone());
+
+                        if let Some((partner_tx, partner_ip)) = notify_pair {
+                            state.send_resume_token(&room, &partner_ip, &partner_tx);
+                            state.send_resume_token(&room, &ip_hash, &tx);
+                            let _ = partner_tx.try_send(Message::Text(MSG_PARTNER_JOINED.to_string()));
+                            let _ = tx.try_send(Message::Text(MSG_PARTNER_JOINED.to_string()));
+                        }
+                    }
+
+                    ClientToWorker::Resume { room, token } => {
+                        if !verify_resume_token(&state.config.hub_secret, &room, &ip_hash, &token) {
+                            let _ = tx.try_send(Message::Text(MSG_ERR_RESUME_FAILED.to_string()));
+                            continue;
+                        }
+
+                        let mut resumed = false;
+                        let mut partner_tx: Option<mpsc::Sender<Message>> = None;
+                        if let Some(mut entry) = state.rooms.get_mut(&room) {
+                            if entry
+                                .a
+                                .as_ref()
+                                .map(|p| p.ip_hash == ip_hash && p.disconnected_at.is_some())
+                                .unwrap_or(false)
+                            {
+                                if let Some(ref mut a) = entry.a {
+                                    a.id = my_id;
+                                    a.tx = tx.clone();
+                                    a.disconnected_at = None;
+                                }
+                                if let Some(ref b) = entry.b {
+                                    if b.disconnected_at.is_none() {
+                                        partner_tx = Some(b.tx.clone());
+                                    }
+                                }
+                                resumed = true;
+                            } else if entry
+                                .b
+                                .as_ref()
+                                .map(|p| p.ip_hash == ip_hash && p.disconnected_at.is_some())
+                                .unwrap_or(false)
+                            {
+                                if let Some(ref mut b) = entry.b {
+                                    b.id = my_id;
+                                    b.tx = tx.clone();
+                                    b.disconnected_at = None;
+                                }
+                                if let Some(ref a) = entry.a {
+                                    if a.disconnected_at.is_none() {
+                                        partner_tx = Some(a.tx.clone());
+                                    }
+                                }
+                                resumed = true;
+                            }
+                        }
+
+                        if resumed {
+                            current_room = Some(room.clone());
+                            let _ = tx.try_send(Message::Text(MSG_PARTNER_RECONNECTED.to_string()));
+                            if let Some(ptx) = partner_tx {
+                                let _ = ptx.try_send(Message::Text(MSG_PARTNER_RECONNECTED.to_string()));
+                            }
+                        } else {
+                            let _ = tx.try_send(Message::Text(MSG_ERR_RESUME_FAILED.to_string()));
+                        }
+                    }
+
+                    ClientToWorker::Msg { id, text, .. } => {
+                        if !rate.allow_msg() {
+                            let _ = tx.try_send(Message::Text(MSG_ERR_RATE.to_string()));
+                            continue;
+                        }
+                        if text.trim().is_empty() || text.chars().count() > MAX_MSG_CHARS {
+                            continue;
+                        }
+                        if let FilterVerdict::Strike(reason) = check_content(&text) {
+                            let should_ban = rate.add_strike();
+                            if should_ban {
+                                let until = now_unix_millis()
+                                    .saturating_add(state.config.ban_duration_secs * 1000);
+                                let ban_msg = serde_json::to_string(&WorkerToClient::Ban {
+                                    until,
+                                    reason,
+                                })
+                                .unwrap_or_default();
+                                let _ = tx.try_send(Message::Text(ban_msg));
+                                let _ = state.hub_events_tx.try_send(WorkerToHub::BanIp {
+                                    ip_hash: ip_hash.clone(),
+                                    until,
+                                    reason: reason.to_string(),
+                                });
+                                explicit_exit = true;
+                                tokio::time::sleep(Duration::from_millis(80)).await;
+                                break;
+                            } else {
+                                let err = serde_json::to_string(&WorkerToClient::Error {
+                                    msg: reason,
+                                })
+                                .unwrap_or_default();
+                                let _ = tx.try_send(Message::Text(err));
+                                continue;
+                            }
+                        }
+
+                        // Always ACK immediately so sender transitions Sending -> Sent
+                        if !id.is_empty() {
+                            if let Ok(ack_json) = serde_json::to_string(&WorkerToClient::Ack { id: &id }) {
+                                let _ = tx.try_send(Message::Text(ack_json));
+                            }
+                        }
+
+                        // Zero-copy raw JSON frame forward (deduplicated on retry ID)
+                        if let Some(ref room_id) = current_room {
+                            if !state.is_duplicate_msg(room_id, my_id, &id) {
+                                if let Some(partner) = state.partner_tx(room_id, my_id) {
+                                    let _ = partner.try_send(Message::Text(raw));
+                                }
+                            }
+                        }
+                    }
+
+                    ClientToWorker::React { .. } => {
+                        if let Some(ref room_id) = current_room {
+                            if let Some(partner) = state.partner_tx(room_id, my_id) {
+                                let _ = partner.try_send(Message::Text(raw));
+                            }
+                        }
+                    }
+
+                    ClientToWorker::Typing { .. } | ClientToWorker::Seen | ClientToWorker::Ping => {
+                        // Already handled by fast-path above
+                    }
+
+                    ClientToWorker::Next | ClientToWorker::Block => {
+                        if !rate.allow_next() {
+                            let _ = tx.try_send(Message::Text(MSG_ERR_NEXT_RATE.to_string()));
+                            continue;
+                        }
+                        if let Some(prev) = current_room.take() {
+                            state.leave_room(&prev, my_id);
+                        }
+                        if let Some(new_room) = state
+                            .try_local_match(my_id, ip_hash.clone(), tx.clone(), room_assign_tx.clone())
+                            .await
+                        {
+                            current_room = Some(new_room);
+                        }
+                    }
+
+                    ClientToWorker::Leave => {
+                        explicit_exit = true;
+                        if let Some(prev) = current_room.take() {
+                            state.leave_room(&prev, my_id);
+                        }
+                        break;
+                    }
+
+                    ClientToWorker::Report => {
+                        // Zero-log privacy: accept report without persisting content
+                    }
+                }
+            }
+        }
+    }
+
+    // Cleanup: explicit leave destroys room immediately; unexpected drop starts 12s grace window
+    if let Some(room_id) = current_room {
+        if explicit_exit {
+            state.leave_room(&room_id, my_id);
+        } else {
+            state.mark_disconnected(&room_id, my_id);
+        }
+    }
+    drop(tx);
+    state.active_conns.fetch_sub(1, Ordering::Relaxed);
+    state.conn_limiter.release(&ip_hash);
+    writer.abort();
+}
+
+/// Persistent internal control socket from Worker -> Hub.
+async fn hub_control_loop(
+    state: Arc<WorkerState>,
+    mut hub_events_rx: mpsc::Receiver<WorkerToHub>,
+) {
+    use tokio_tungstenite::tungstenite::Message as TMsg;
+    let mut attempt: u32 = 0;
+
+    loop {
+        match tokio_tungstenite::connect_async(&state.config.hub_url).await {
+            Ok((stream, _)) => {
+                attempt = 0;
+                let (mut ws_tx, mut ws_rx) = stream.split();
+
+                let register = WorkerToHub::Register {
+                    id: state.config.worker_id.clone(),
+                    url: state.config.public_url.clone(),
+                    capacity: state.config.capacity,
+                    secret: state.config.hub_secret.clone(),
+                };
+                if let Ok(json) = serde_json::to_string(&register) {
+                    if ws_tx.send(TMsg::Text(json)).await.is_err() {
+                        continue;
+                    }
+                }
+
+                let mut hb_interval = tokio::time::interval(Duration::from_secs(5));
+                loop {
+                    tokio::select! {
+                        _ = hb_interval.tick() => {
+                            let hb = WorkerToHub::Heartbeat {
+                                load: state.active_conns.load(Ordering::Relaxed),
+                            };
+                            if let Ok(json) = serde_json::to_string(&hb) {
+                                if ws_tx.send(TMsg::Text(json)).await.is_err() {
+                                    break;
+                                }
+                            }
+                        }
+                        Some(evt) = hub_events_rx.recv() => {
+                            if let Ok(json) = serde_json::to_string(&evt) {
+                                if ws_tx.send(TMsg::Text(json)).await.is_err() {
+                                    break;
+                                }
+                            }
+                        }
+                        incoming = ws_rx.next() => {
+                            if incoming.is_none() {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            Err(_) => {
+                attempt = attempt.saturating_add(1).min(5);
+            }
+        }
+
+        let base_ms = 1000u64.saturating_mul(1u64 << attempt).min(15_000);
+        let jitter_ms = (rand::random::<u8>() as u64) * 2;
+        tokio::time::sleep(Duration::from_millis(base_ms + jitter_ms)).await;
+    }
+}

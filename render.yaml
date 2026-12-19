@@ -1,0 +1,52 @@
+services:
+  # Primary Hub (Matchmaker, Turnstile verifier, online counter, ban registry)
+  - type: web
+    name: kotha-hub
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: MODE
+        value: hub
+      - key: PORT
+        value: "8080"
+      - key: ALLOWED_ORIGIN
+        value: https://kotha.dpdns.org
+      - key: TURNSTILE_BYPASS
+        value: "false"
+      - key: BAN_DURATION_SECS
+        value: "3600"
+      - key: HUB_SECRET
+        generateValue: true
+      - key: IP_HASH_SALT
+        generateValue: true
+      - key: TURNSTILE_SECRET
+        sync: false
+      - key: WAKE_URLS
+        sync: false
+
+  # Starter Worker 1 (Zero-copy room relay + local_queue matchmaking)
+  - type: web
+    name: kotha-worker-1
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: MODE
+        value: worker
+      - key: PORT
+        value: "8080"
+      - key: WORKER_ID
+        value: worker-1
+      - key: CAPACITY
+        value: "2200"
+      - key: ALLOWED_ORIGIN
+        value: https://kotha.dpdns.org
+      - key: HUB_URL
+        sync: false
+      - key: PUBLIC_URL
+        sync: false
+      - key: HUB_SECRET
+        sync: false
+      - key: IP_HASH_SALT
+        sync: false

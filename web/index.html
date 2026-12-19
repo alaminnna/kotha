@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+
+  <title>Kotha — Instant Anonymous Random Text Chat</title>
+  <meta name="description" content="Talk to strangers anonymously in instant 1-on-1 text chats. Zero signup, zero chat history, fast, private, and safe — worldwide or in Bangladesh.">
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+  <meta name="theme-color" content="#0C0B0A" id="meta-theme-color">
+  <meta name="color-scheme" content="dark light">
+  <meta name="referrer" content="no-referrer">
+
+  <link rel="canonical" href="https://kotha.dpdns.org/">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23161412'/%3E%3Cpath d='M9 11.5C9 9.57 10.57 8 12.5 8h7C21.43 8 23 9.57 23 11.5v5c0 1.93-1.57 3.5-3.5 3.5H15l-4.2 3.2c-.5.38-1.2.02-1.2-.6V19.6C9.22 18.8 9 17.7 9 16.5v-5z' fill='none' stroke='%23DF8B5A' stroke-width='2.1' stroke-linejoin='round'/%3E%3Ccircle cx='13.5' cy='14' r='1.2' fill='%23DF8B5A'/%3E%3Ccircle cx='18.5' cy='14' r='1.2' fill='%23DF8B5A'/%3E%3C/svg%3E">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Kotha">
+  <meta property="og:title" content="Kotha — Instant Anonymous Random Text Chat">
+  <meta property="og:description" content="Zero-signup, zero-history 1-on-1 anonymous text chat. Connect instantly with real people worldwide or in Bangladesh.">
+  <meta property="og:url" content="https://kotha.dpdns.org/">
+  <meta property="og:image" content="https://kotha.dpdns.org/og-preview.png">
+  <meta property="og:image:alt" content="Kotha minimalist anonymous random chat interface">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Kotha — Instant Anonymous Random Text Chat">
+  <meta name="twitter:description" content="Zero-signup, zero-history 1-on-1 anonymous text chat. Private, fast, and deleted when you leave.">
+  <meta name="twitter:image" content="https://kotha.dpdns.org/og-preview.png">
+
+  <!-- Structured Data (JSON-LD) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Kotha",
+    "url": "https://kotha.dpdns.org/",
+    "description": "Minimalist, anonymous, zero-history 1-on-1 random text chat platform for adults (18+) worldwide and in Bangladesh.",
+    "applicationCategory": "CommunicationApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "Requires JavaScript and WebSocket support",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    },
+    "featureList": [
+      "Zero signup and no profiles",
+      "Zero chat history stored on servers",
+      "Worldwide and Bangladesh matching",
+      "Client-side safety filters and local .txt export"
+    ]
+  }
+  </script>
+
+  <link rel="stylesheet" href="./style.css">
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+  <script src="./config.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <!-- Soft warm organic vignette backdrop (zero dot grid, zero external assets) -->
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <div class="app-shell" id="app-shell">
+    <!-- ==================== PERSISTENT MINIMAL TOP BAR ==================== -->
+    <header class="top-bar" id="top-bar">
+      <button type="button" class="brand-mark" id="brand-home-btn" aria-label="Kotha home">
+        <span class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6A2.5 2.5 0 0 1 16.5 15H11l-4 3.2c-.6.48-1.5.05-1.5-.72V15A2.5 2.5 0 0 1 5 12.5v-6z"></path>
+            <circle cx="9.75" cy="9.5" r="1" fill="currentColor" stroke="none"></circle>
+            <circle cx="14.25" cy="9.5" r="1" fill="currentColor" stroke="none"></circle>
+          </svg>
+        </span>
+        <span class="brand-name">Kotha</span>
+      </button>
+
+      <div class="top-bar-actions">
+        <div class="online-pill" aria-live="polite" aria-atomic="true">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          <span class="online-count" id="header-online-count">0</span>
+          <span class="online-label">online</span>
+        </div>
+
+        <button type="button" class="icon-btn" id="theme-toggle-top" aria-label="Toggle dark mode" title="Toggle theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-stage" id="main-stage">
+      <!-- ==================== VIEW 1: LANDING (STEP 1 OF 3) ==================== -->
+      <section class="view view-landing is-active" id="view-landing" aria-labelledby="landing-title">
+        <div class="landing-canvas">
+          <!-- Asymmetric editorial hero -->
+          <div class="hero-split">
+            <div class="hero-copy">
+              <div class="hero-eyebrow stagger-1">
+                <span class="pulse-dot" aria-hidden="true"></span>
+                <span><strong id="hero-online-count" class="tabular">0</strong> people talking right now</span>
+              </div>
+
+              <h1 class="hero-title stagger-2" id="landing-title">
+                Just talk.<br>No trace left behind.
+              </h1>
+
+              <p class="hero-subtitle stagger-3">
+                Instant 1-on-1 anonymous text conversations with real people worldwide or across Bangladesh. Zero accounts, zero stored history — close the tab and it vanishes.
+              </p>
+
+              <div class="hero-cta-row stagger-4">
+                <button type="button" class="btn btn-primary btn-lg cta-shimmer" id="landing-start-btn">
+                  <span>Start chatting</span>
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 12h14"></path>
+                    <path d="m13 5 7 7-7 7"></path>
+                  </svg>
+                </button>
+                <button type="button" class="btn btn-ghost btn-lg" data-modal="about">
+                  How it works
+                </button>
+              </div>
+
+              <ul class="trust-grid stagger-5" aria-label="Privacy guarantees">
+                <li class="trust-item">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    <path d="m9 12 2 2 4-4"></path>
+                  </svg>
+                  <span>Zero history</span>
+                </li>
+                <li class="trust-item">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="8" r="4"></circle>
+                    <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"></path>
+                    <path d="M4 4l16 16"></path>
+                  </svg>
+                  <span>No signup</span>
+                </li>
+                <li class="trust-item">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9"></circle>
+                    <path d="M12 7v5l3 2"></path>
+                  </svg>
+                  <span>Temporary</span>
+                </li>
+                <li class="trust-item">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 6h18"></path>
+                    <path d="M8 6V4h8v2"></path>
+                    <path d="M6 6l1 14h10l1-14"></path>
+                  </svg>
+                  <span>Auto-deleted</span>
+                </li>
+              </ul>
+            </div>
+
+            <!-- Live Animated Conversation Preview (no fake phone/browser chrome) -->
+            <div class="hero-preview stagger-4" aria-hidden="true">
+              <div class="preview-header">
+                <div class="preview-status">
+                  <span class="preview-dot"></span>
+                  <span class="preview-title">Live preview</span>
+                </div>
+                <span class="preview-badge" id="preview-region-badge">Worldwide</span>
+              </div>
+
+              <div class="preview-stream" id="hero-preview-stream"></div>
+
+              <div class="preview-typing" id="hero-preview-typing" hidden>
+                <span class="typing-dots">
+                  <span></span><span></span><span></span>
+                </span>
+                <span>Stranger is typing...</span>
+              </div>
+
+              <div class="preview-foot">
+                <span class="preview-foot-tag">End-of-chat wipe</span>
+                <span class="preview-foot-tag is-accent">Text only &middot; 18+</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Clear 3-Step Flow Strip: Landing -> Before you start -> Chat -->
+          <div class="flow-strip stagger-5" aria-label="How a chat starts">
+            <div class="flow-step is-current">
+              <span class="flow-num tabular">01</span>
+              <div class="flow-copy">
+                <span class="flow-title">Arrive anonymously</span>
+                <span class="flow-desc">No account, email, or profile.</span>
+              </div>
+            </div>
+
+            <span class="flow-arrow" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 12h14"></path>
+                <path d="m13 6 6 6-6 6"></path>
+              </svg>
+            </span>
+
+            <div class="flow-step">
+              <span class="flow-num tabular">02</span>
+              <div class="flow-copy">
+                <span class="flow-title">Before you start</span>
+                <span class="flow-desc">Quick rules &amp; verification.</span>
+              </div>
+            </div>
+
+            <span class="flow-arrow" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 12h14"></path>
+                <path d="m13 6 6 6-6 6"></path>
+              </svg>
+            </span>
+
+            <div class="flow-step">
+              <span class="flow-num tabular">03</span>
+              <div class="flow-copy">
+                <span class="flow-title">Start chatting</span>
+                <span class="flow-desc">Instant 1-on-1 match, gone on exit.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="desktop-chat-hints" aria-hidden="true">
+          <span><kbd>Enter</kbd> Send</span>
+          <span><kbd>Shift</kbd>+<kbd>Enter</kbd> New line</span>
+          <span><kbd>Esc</kbd> Next stranger</span>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: BEFORE YOU START (STEP 2 OF 3) ==================== -->
+      <section class="view view-rules" id="view-rules" aria-labelledby="rules-title" hidden>
+        <div class="rules-stage">
+          <!-- Animated step indicator -->
+          <ol class="step-bar" aria-label="Setup progress">
+            <li class="step-node is-done">
+              <span class="step-dot tabular">01</span>
+              <span class="step-name">Welcome</span>
+            </li>
+            <li class="step-line is-filled" aria-hidden="true"></li>
+            <li class="step-node is-active" aria-current="step">
+              <span class="step-dot tabular">02</span>
+              <span class="step-name">Quick rules</span>
+            </li>
+            <li class="step-line" aria-hidden="true"></li>
+            <li class="step-node">
+              <span class="step-dot tabular">03</span>
+              <span class="step-name">Chat</span>
+            </li>
+          </ol>
+
+          <div class="panel-card">
+            <div class="panel-col-rules">
+              <div class="panel-header">
+                <button type="button" class="icon-btn back-btn" id="rules-back-btn" aria-label="Back to home">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m15 18-6-6 6-6"></path>
+                  </svg>
+                </button>
+                <div>
+                  <h2 class="panel-title" id="rules-title">Before you start</h2>
+                  <p class="panel-subtitle">Quick rules &amp; human verification</p>
+                </div>
+              </div>
+
+              <!-- Rule badges -->
+              <div class="field-group">
+                <span class="field-label">Community rules</span>
+                <ul class="rule-badges" aria-label="Chat rules">
+                  <li class="rule-badge">
+                    <span class="rule-code">AGE 18</span>
+                    <span class="rule-desc">Adults only</span>
+                  </li>
+                  <li class="rule-badge">
+                    <span class="rule-code">RESPECT</span>
+                    <span class="rule-desc">Be kind &amp; civil</span>
+                  </li>
+                  <li class="rule-badge">
+                    <span class="rule-code">CLEAN</span>
+                    <span class="rule-desc">No abuse or NSFW</span>
+                  </li>
+                  <li class="rule-badge">
+                    <span class="rule-code">PRIVATE</span>
+                    <span class="rule-desc">No numbers, links or socials</span>
+                  </li>
+                  <li class="rule-badge">
+                    <span class="rule-code">NO ADS</span>
+                    <span class="rule-desc">No spam or promos</span>
+                  </li>
+                  <li class="rule-badge">
+                    <span class="rule-code">HUMANS ONLY</span>
+                    <span class="rule-desc">No bots or scripts</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="panel-col-prefs">
+              <!-- Mandatory 18+ & rules checkbox -->
+              <label class="check-row" for="agree-checkbox">
+                <input type="checkbox" id="agree-checkbox" class="custom-check">
+                <span class="check-text">
+                  I am 18 or older and agree to the rules,
+                  <button type="button" class="inline-link" data-modal="terms">Terms</button>
+                  and
+                  <button type="button" class="inline-link" data-modal="privacy">Privacy Policy</button>.
+                </span>
+              </label>
+
+              <!-- Real Cloudflare Turnstile widget (rendered explicitly when Rules view opens) -->
+              <div class="turnstile-slot" id="turnstile-container" role="region" aria-label="Human verification"></div>
+
+              <button type="button" class="btn btn-primary btn-lg btn-block" id="rules-start-btn" disabled>
+                <span>Find a stranger</span>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 12h14"></path>
+                  <path d="m13 5 7 7-7 7"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3: SEARCHING / QUEUE ==================== -->
+      <section class="view view-queue" id="view-queue" aria-labelledby="queue-title" hidden>
+        <div class="queue-stage" id="queue-card" role="status" aria-live="polite">
+          <!-- Minimal organic dual-node animation -->
+          <div class="pair-stage" aria-hidden="true">
+            <span class="pair-ripple"></span>
+            <span class="pair-ripple pair-ripple-2"></span>
+            <span class="pair-node pair-node-a"></span>
+            <span class="pair-node pair-node-b"></span>
+          </div>
+
+          <h2 class="queue-title" id="queue-title">Finding someone...</h2>
+          <p class="queue-meta" id="queue-meta">Connecting...</p>
+
+          <button type="button" class="btn btn-ghost queue-cancel-btn" id="queue-cancel-btn">
+            <span>Cancel</span>
+            <kbd class="queue-esc-hint" aria-hidden="true">Esc</kbd>
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 4: ACTIVE CHAT (STEP 3 OF 3) ==================== -->
+      <section class="view view-chat" id="view-chat" aria-label="Live anonymous chat" hidden>
+        <div class="chat-shell">
+          <!-- Minimal Chat Header -->
+          <header class="chat-header">
+            <div class="chat-partner-info">
+              <span class="chat-avatar" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="8.5" r="3.5"></circle>
+                  <path d="M5.5 19.2c0-3.2 2.9-5.5 6.5-5.5s6.5 2.3 6.5 5.5"></path>
+                </svg>
+                <span class="status-indicator is-connected" id="chat-status-dot"></span>
+              </span>
+              <div class="chat-partner-text">
+                <h2 class="chat-status-title" id="chat-status-title">Chatting with a stranger</h2>
+                <p class="chat-status-sub">
+                  <span class="chat-region-pill" id="chat-region-badge">Worldwide</span>
+                  <span class="chat-sub-dot" aria-hidden="true">&middot;</span>
+                  <span class="chat-online-meta"><span class="tabular" id="chat-online-count">0</span> online</span>
+                </p>
+              </div>
+            </div>
+
+            <div class="chat-header-actions">
+              <span class="conn-pill" id="conn-pill" role="status" aria-live="polite" hidden></span>
+
+              <!-- Desktop-only quiet quick actions (hidden on Mobile & Tablet) -->
+              <div class="desktop-chat-actions" aria-label="Quick chat actions">
+                <button type="button" class="desktop-action-btn" id="desk-sound-btn" aria-pressed="false" aria-label="Toggle sound" title="Toggle sound">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                  </svg>
+                </button>
+                <button type="button" class="desktop-action-btn" id="desk-save-btn" aria-label="Save transcript" title="Save transcript (.txt)">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                  </svg>
+                  <span>Save</span>
+                </button>
+                <button type="button" class="desktop-action-btn is-subtle-end" id="desk-end-btn" title="End chat">
+                  <span>End</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                class="icon-btn"
+                id="chat-menu-btn"
+                aria-label="Chat menu"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-controls="chat-menu"
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                  <circle cx="12" cy="5" r="1.8"></circle>
+                  <circle cx="12" cy="12" r="1.8"></circle>
+                  <circle cx="12" cy="19" r="1.8"></circle>
+                </svg>
+              </button>
+            </div>
+          </header>
+
+          <!-- Message Stream -->
+          <div class="chat-stream" id="chat-stream" role="log" aria-live="polite" aria-relevant="additions" tabindex="0"></div>
+
+          <!-- Typing Indicator Bar (fixed slot height prevents CLS) -->
+          <div class="typing-slot" aria-live="polite">
+            <div class="typing-indicator" id="typing-indicator" hidden>
+              <span class="typing-dots" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </span>
+              <span class="typing-text">Stranger is typing...</span>
+            </div>
+          </div>
+
+          <!-- Floating Glass Composer Dock -->
+          <footer class="chat-composer" id="chat-composer">
+            <!-- Smooth Reply Preview Bar -->
+            <div class="reply-preview" id="reply-preview" hidden>
+              <div class="reply-preview-rail" aria-hidden="true"></div>
+              <div class="reply-preview-body">
+                <span class="reply-preview-sender" id="reply-preview-sender">Stranger</span>
+                <span class="reply-preview-text" id="reply-preview-text"></span>
+              </div>
+              <button type="button" class="reply-cancel-btn" id="reply-cancel-btn" aria-label="Cancel reply">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+            </div>
+
+            <div class="composer-dock">
+              <button type="button" class="btn btn-secondary composer-next-btn" id="next-btn" title="Skip to a new stranger (Esc)">
+                <span class="next-label" id="next-btn-label">Next</span>
+                <kbd class="composer-esc-hint" aria-hidden="true">Esc</kbd>
+              </button>
+
+              <div class="composer-input-wrap">
+                <label for="message-input" class="sr-only">Type a message</label>
+                <textarea
+                  id="message-input"
+                  class="composer-input"
+                  rows="1"
+                  maxlength="500"
+                  placeholder="Type a message..."
+                  enterkeyhint="send"
+                ></textarea>
+                <span class="char-counter tabular" id="char-counter" aria-live="polite">0/500</span>
+              </div>
+
+              <button type="button" class="btn btn-primary composer-send-btn" id="send-btn" aria-label="Send message" disabled>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="22" y1="2" x2="11" y2="13"></line>
+                  <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                </svg>
+              </button>
+            </div>
+          </footer>
+
+          <!-- Floating Glass Emoji Reaction Picker -->
+          <div class="reaction-picker" id="reaction-picker" role="menu" aria-label="Choose a reaction" hidden>
+            <button type="button" class="reaction-choice" role="menuitem" data-emoji="❤️" aria-label="React with heart">❤️</button>
+            <button type="button" class="reaction-choice" role="menuitem" data-emoji="😂" aria-label="React with laugh">😂</button>
+            <button type="button" class="reaction-choice" role="menuitem" data-emoji="😮" aria-label="React with surprised">😮</button>
+            <button type="button" class="reaction-choice" role="menuitem" data-emoji="👍" aria-label="React with thumbs up">👍</button>
+            <button type="button" class="reaction-choice" role="menuitem" data-emoji="😢" aria-label="React with sad">😢</button>
+            <button type="button" class="reaction-choice" role="menuitem" data-emoji="🔥" aria-label="React with fire">🔥</button>
+          </div>
+
+          <!-- Overflow Menu Backdrop & Sheet/Popover -->
+          <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
+          <div class="dropdown-menu" id="chat-menu" role="menu" aria-labelledby="chat-menu-btn" hidden>
+            <div class="sheet-handle" id="sheet-handle" aria-hidden="true">
+              <span class="sheet-handle-bar"></span>
+            </div>
+
+            <button type="button" class="menu-item" role="menuitem" id="menu-end-btn">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                <polyline points="16 17 21 12 16 7"></polyline>
+                <line x1="21" y1="12" x2="9" y2="12"></line>
+              </svg>
+              <span>End chat</span>
+            </button>
+            <button type="button" class="menu-item" role="menuitem" id="menu-save-btn">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>Save transcript (.txt)</span>
+            </button>
+
+            <div class="menu-mobile-toggles">
+              <div class="menu-divider" role="separator"></div>
+
+              <button type="button" class="menu-item menu-toggle" role="menuitemcheckbox" aria-checked="false" id="menu-sound-btn">
+                <span class="menu-toggle-left">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                  </svg>
+                  <span>Sound</span>
+                </span>
+                <span class="switch-pill" aria-hidden="true"></span>
+              </button>
+
+              <button type="button" class="menu-item menu-toggle" role="menuitemcheckbox" aria-checked="true" id="menu-theme-btn">
+                <span class="menu-toggle-left">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                  </svg>
+                  <span>Dark mode</span>
+                </span>
+                <span class="switch-pill" aria-hidden="true"></span>
+              </button>
+
+              <button type="button" class="menu-item menu-toggle" role="menuitemcheckbox" aria-checked="false" id="menu-alerts-btn">
+                <span class="menu-toggle-left">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                  </svg>
+                  <span>Message alerts</span>
+                </span>
+                <span class="switch-pill" aria-hidden="true"></span>
+              </button>
+            </div>
+
+            <div class="menu-divider" role="separator"></div>
+
+            <button type="button" class="menu-item is-danger" role="menuitem" id="menu-report-btn">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
+                <line x1="4" y1="22" x2="4" y2="15"></line>
+              </svg>
+              <span>Report stranger</span>
+            </button>
+            <button type="button" class="menu-item is-danger" role="menuitem" id="menu-block-btn">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"></circle>
+                <line x1="5.6" y1="5.6" x2="18.4" y2="18.4"></line>
+              </svg>
+              <span>Block stranger</span>
+            </button>
+          </div>
+        </div>
+        <div class="desktop-chat-hints" aria-hidden="true">
+          <span><kbd>Enter</kbd> Send</span>
+          <span><kbd>Shift</kbd>+<kbd>Enter</kbd> New line</span>
+          <span><kbd>Esc</kbd> Next stranger</span>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile/Tablet Footer (<= 1024px) -->
+    <footer class="site-footer" id="site-footer">
+      <nav class="footer-links" aria-label="Information">
+        <button type="button" class="footer-link" data-modal="about">About</button>
+        <button type="button" class="footer-link" data-modal="help">Help</button>
+        <button type="button" class="footer-link" data-modal="feedback">Feedback</button>
+        <button type="button" class="footer-link" data-modal="updates">Updates</button>
+        <button type="button" class="footer-link" data-modal="terms">Terms</button>
+        <button type="button" class="footer-link" data-modal="privacy">Privacy</button>
+      </nav>
+      <p class="footer-note">18+ only &middot; No chat logs stored on our servers.</p>
+    </footer>
+  </div>
+
+  <!-- ==================== BANNED OVERLAY ==================== -->
+  <div class="overlay" id="ban-overlay" role="alertdialog" aria-modal="true" aria-labelledby="ban-title" hidden>
+    <div class="modal-card ban-card">
+      <div class="ban-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"></circle>
+          <line x1="5.6" y1="5.6" x2="18.4" y2="18.4"></line>
+        </svg>
+      </div>
+      <h2 class="modal-title" id="ban-title">Temporarily restricted</h2>
+      <p class="modal-body" id="ban-reason">
+        Your access was paused due to repeated rule violations.
+      </p>
+      <div class="ban-timer-box">
+        <span class="ban-timer-label">Access returns in</span>
+        <span class="ban-timer tabular" id="ban-countdown">01:00:00</span>
+      </div>
+      <p class="ban-footnote">
+        Keeping Kotha safe and clean for everyone requires strict enforcement.
+      </p>
+    </div>
+  </div>
+
+  <!-- ==================== INFO MODAL ==================== -->
+  <div class="overlay" id="info-overlay" role="dialog" aria-modal="true" aria-labelledby="info-modal-title" hidden>
+    <div class="modal-card info-modal-card">
+      <div class="modal-header">
+        <h2 class="modal-title" id="info-modal-title">About Kotha</h2>
+        <button type="button" class="icon-btn" id="info-modal-close" aria-label="Close modal">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-content" id="info-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST CONTAINER ==================== -->
+  <div class="toast-container" id="toast-container" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

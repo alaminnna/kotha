@@ -1,0 +1,9 @@
+web/
+bench/
+target/
+.git/
+*.md
+.env
+.env.*
+deploy.ps1
+render.yaml

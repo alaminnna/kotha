@@ -1,0 +1,139 @@
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+type HmacSha256 = Hmac<Sha256>;
+
+/// Room tokens expire after 20 seconds to prevent replay.
+pub const TOKEN_TTL_SECS: u64 = 20;
+/// Resume tokens stay valid for 1 hour so long chats survive mobile screen locks.
+pub const RESUME_TOKEN_TTL_SECS: u64 = 3600;
+
+pub fn sign_resume_token(secret: &str, room_id: &str, ip_hash: &str) -> String {
+    let expiry = now_unix_secs() + RESUME_TOKEN_TTL_SECS;
+    let payload = format!("resume:{room_id}:{expiry}:{ip_hash}");
+    let mut mac =
+        HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key length");
+    mac.update(payload.as_bytes());
+    format!("{expiry}.{}", hex::encode(mac.finalize().into_bytes()))
+}
+
+pub fn verify_resume_token(secret: &str, room_id: &str, ip_hash: &str, token: &str) -> bool {
+    let Some((expiry_str, sig_hex)) = token.split_once('.') else {
+        return false;
+    };
+    let Ok(expiry) = expiry_str.parse::<u64>() else {
+        return false;
+    };
+    if now_unix_secs() > expiry {
+        return false;
+    }
+    let Ok(sig_bytes) = hex::decode(sig_hex) else {
+        return false;
+    };
+    let payload = format!("resume:{room_id}:{expiry}:{ip_hash}");
+    let Ok(mut mac) = HmacSha256::new_from_slice(secret.as_bytes()) else {
+        return false;
+    };
+    mac.update(payload.as_bytes());
+    mac.verify_slice(&sig_bytes).is_ok()
+}
+
+pub fn now_unix_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+pub fn now_unix_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Format: `<expiry_unix>.<hex_hmac>`
+/// HMAC-SHA256(secret, "<room_id>:<expiry>:<ip_hash>")
+pub fn sign_room_token(secret: &str, room_id: &str, ip_hash: &str) -> String {
+    let expiry = now_unix_secs() + TOKEN_TTL_SECS;
+    let payload = format!("{room_id}:{expiry}:{ip_hash}");
+    let mut mac =
+        HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key length");
+    mac.update(payload.as_bytes());
+    let sig = hex::encode(mac.finalize().into_bytes());
+    format!("{expiry}.{sig}")
+}
+
+/// Constant-time verification of IP-bound HMAC room token.
+pub fn verify_room_token(secret: &str, room_id: &str, ip_hash: &str, token: &str) -> bool {
+    let Some((expiry_str, sig_hex)) = token.split_once('.') else {
+        return false;
+    };
+    let Ok(expiry) = expiry_str.parse::<u64>() else {
+        return false;
+    };
+    if now_unix_secs() > expiry {
+        return false;
+    }
+    let Ok(sig_bytes) = hex::decode(sig_hex) else {
+        return false;
+    };
+
+    let payload = format!("{room_id}:{expiry}:{ip_hash}");
+    let Ok(mut mac) = HmacSha256::new_from_slice(secret.as_bytes()) else {
+        return false;
+    };
+    mac.update(payload.as_bytes());
+    mac.verify_slice(&sig_bytes).is_ok()
+}
+
+/// Constant-time comparison for shared worker secret during Hub registration.
+pub fn verify_secret(expected: &str, provided: &str) -> bool {
+    let Ok(mut mac) = HmacSha256::new_from_slice(expected.as_bytes()) else {
+        return false;
+    };
+    mac.update(b"kotha-worker-auth");
+    let expected_tag = mac.finalize().into_bytes();
+
+    let Ok(mut mac2) = HmacSha256::new_from_slice(provided.as_bytes()) else {
+        return false;
+    };
+    mac2.update(b"kotha-worker-auth");
+    mac2.verify_slice(&expected_tag).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sign_and_verify_valid_token() {
+        let token = sign_room_token("super-secret-key-1234", "room_abc", "hash_xyz");
+        assert!(verify_room_token("super-secret-key-1234", "room_abc", "hash_xyz", &token));
+    }
+
+    #[test]
+    fn reject_wrong_ip_or_room_or_secret() {
+        let token = sign_room_token("super-secret-key-1234", "room_abc", "hash_xyz");
+        assert!(!verify_room_token("super-secret-key-1234", "room_abc", "other_hash", &token));
+        assert!(!verify_room_token("super-secret-key-1234", "other_room", "hash_xyz", &token));
+        assert!(!verify_room_token("wrong-secret-key-1234", "room_abc", "hash_xyz", &token));
+    }
+
+    #[test]
+    fn reject_expired_token() {
+        let expiry = now_unix_secs().saturating_sub(5);
+        let payload = format!("room_abc:{expiry}:hash_xyz");
+        let mut mac = HmacSha256::new_from_slice(b"super-secret-key-1234").unwrap();
+        mac.update(payload.as_bytes());
+        let token = format!("{expiry}.{}", hex::encode(mac.finalize().into_bytes()));
+        assert!(!verify_room_token("super-secret-key-1234", "room_abc", "hash_xyz", &token));
+    }
+
+    #[test]
+    fn constant_time_secret_check() {
+        assert!(verify_secret("secret-value-12345", "secret-value-12345"));
+        assert!(!verify_secret("secret-value-12345", "secret-value-12346"));
+    }
+}

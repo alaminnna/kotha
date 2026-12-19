@@ -1,0 +1,34 @@
+[package]
+name = "kotha-chat"
+version = "0.1.0"
+edition = "2021"
+description = "Ultra-low-resource anonymous random chat backend (Hub + Worker)"
+
+[[bin]]
+name = "kotha-chat"
+path = "src/main.rs"
+
+[dependencies]
+axum = { version = "0.7", features = ["ws", "tokio", "http1"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal"] }
+tokio-tungstenite = { version = "0.24", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dashmap = "6"
+mimalloc = { version = "0.1", default-features = false }
+hmac = "0.12"
+sha2 = "0.10"
+hex = "0.4"
+rand = "0.8"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+dotenvy = "0.15"
+once_cell = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true
