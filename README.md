@@ -85,7 +85,8 @@ Target constraint: **`0.1 vCPU` & `512 MB RAM` per node**. Full methodology live
 | **3,500** | 1,750 | 59.4% | 129.5% | 59.95 MB | 15.85 KB | 26.90 ms | 571.7 ms | **0.00%** |
 
 - **Release binary:** `4.58 MB` (stripped, `lto = "thin"`, `opt-level = 3`, `panic = "abort"`, `mimalloc`).
-- **Safe 0%-error capacity per Worker:** ~2,200–2,500 concurrent users using under **9%** of 512 MB RAM.
+- **Safe 0%-error capacity per Worker:** ~3,000–3,500 concurrent users (~45–50 MB RAM, under **10%** of 512 MB).
+- **Verified 3-Worker sweet spot:** **9,000–10,500 concurrent users** (`0.00%` error, `msg p50` 3.3–4.0 ms); tested up to **14,000 VU** with `0.00%` errors.
 
 ---
 
@@ -144,7 +145,7 @@ cargo test
 $env:MODE="hub"; $env:PORT="8080"; $env:HUB_SECRET="change-me-at-least-16-chars"; $env:IP_HASH_SALT="change-salt"; $env:ALLOWED_ORIGIN="http://127.0.0.1:5500,http://localhost:5500"; $env:TURNSTILE_BYPASS="true"; cargo run --release
 
 # Terminal 2 — Worker (:8081)
-$env:MODE="worker"; $env:PORT="8081"; $env:WORKER_ID="worker-1"; $env:HUB_URL="ws://127.0.0.1:8080/internal"; $env:PUBLIC_URL="ws://127.0.0.1:8081/ws"; $env:HUB_SECRET="change-me-at-least-16-chars"; $env:IP_HASH_SALT="change-salt"; $env:ALLOWED_ORIGIN="http://127.0.0.1:5500,http://localhost:5500"; $env:CAPACITY="2200"; cargo run --release
+$env:MODE="worker"; $env:PORT="8081"; $env:WORKER_ID="worker-1"; $env:HUB_URL="ws://127.0.0.1:8080/internal"; $env:PUBLIC_URL="ws://127.0.0.1:8081/ws"; $env:HUB_SECRET="change-me-at-least-16-chars"; $env:IP_HASH_SALT="change-salt"; $env:ALLOWED_ORIGIN="http://127.0.0.1:5500,http://localhost:5500"; $env:CAPACITY="3000"; cargo run --release
 
 # Terminal 3 — Re-run 2-worker benchmark
 powershell -ExecutionPolicy Bypass -File bench\run_2worker_bench.ps1

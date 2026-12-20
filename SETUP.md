@@ -86,7 +86,7 @@ $env:PUBLIC_URL="ws://127.0.0.1:8081/ws"
 $env:HUB_SECRET="local-dev-secret-change-this-16chars"
 $env:IP_HASH_SALT="local-dev-salt"
 $env:ALLOWED_ORIGIN="http://127.0.0.1:5500,http://localhost:5500"
-$env:CAPACITY="2200"
+$env:CAPACITY="3000"
 cargo run --release
 ```
 
@@ -99,7 +99,7 @@ PUBLIC_URL=ws://127.0.0.1:8081/ws \
 HUB_SECRET=local-dev-secret-change-this-16chars \
 IP_HASH_SALT=local-dev-salt \
 ALLOWED_ORIGIN=http://127.0.0.1:5500,http://localhost:5500 \
-CAPACITY=2200 \
+CAPACITY=3000 \
 cargo run --release
 ```
 
@@ -151,7 +151,7 @@ Full template lives in [`.env.example`](.env.example). Never commit a real `.env
 | `WORKER_ID` | Worker | Unique label shown on the Hub dashboard (e.g. `worker-1`) |
 | `HUB_URL` | Worker | Internal Hub socket URL (`wss://hub.example.com/internal`) |
 | `PUBLIC_URL` | Worker | Public Worker WebSocket URL returned to clients (`wss://w1.example.com/ws`) |
-| `CAPACITY` | Worker | Max users this Worker advertises to the Hub (`2200` default) |
+| `CAPACITY` | Worker | Max users this Worker advertises to the Hub (`3000` recommended) |
 
 ---
 

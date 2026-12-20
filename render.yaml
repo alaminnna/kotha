@@ -53,7 +53,7 @@ services:
       - key: WORKER_ID
         value: worker-1
       - key: CAPACITY
-        value: "2200"
+        value: "3000"
       - key: ALLOWED_ORIGIN
         value: https://kotha.dpdns.org
       - key: HUB_URL
