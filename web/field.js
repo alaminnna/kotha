@@ -410,20 +410,7 @@
       }
     }
 
-    /* 2. Draw vertical gate column */
-    for (let y = gTop; y <= gBot; y++) {
-      const isCapT = y === gTop;
-      const isCapB = y === gBot;
-      const laneIdx = laneRow.indexOf(y);
-      let tint = 1;
-      if (laneIdx >= 0 && flash[laneIdx] && now - flash[laneIdx] < 0.55) {
-        tint = 4;
-      }
-      const gIdx = isCapT ? CAP_T : isCapB ? CAP_B : laneIdx >= 0 ? CROSS_I : GATE_I;
-      putGlyph(gIdx, tint, gate, y);
-    }
-
-    /* 3. Draw flowing packet labels resolving at the gate */
+    /* 2. Draw flowing packet labels resolving smoothly across the center */
     ctx.font = `500 11.5px ${MONO}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
@@ -450,7 +437,7 @@
           }
           color = colors.accent;
         }
-        ctx.globalAlpha = col >= gate ? 0.78 : 0.42;
+        ctx.globalAlpha = col >= gate ? 0.56 : 0.28;
         ctx.fillStyle = color;
         ctx.fillText(ch, col * CW + 1, row * CH + CH / 2 + 0.5);
       }

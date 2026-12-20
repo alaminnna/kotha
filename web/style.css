@@ -94,12 +94,12 @@
   --text-secondary: #ADA59B;
   --text-muted: #91897E;
 
-  --accent: #DF8B5A;
-  --accent-hover: #EA9C6E;
+  --accent: #C98258;
+  --accent-hover: #D69168;
   --accent-ink: #140D09;
-  --accent-soft: rgba(223, 139, 90, 0.13);
-  --accent-ring: rgba(223, 139, 90, 0.40);
-  --accent-border: rgba(223, 139, 90, 0.30);
+  --accent-soft: rgba(201, 130, 88, 0.12);
+  --accent-ring: rgba(201, 130, 88, 0.34);
+  --accent-border: rgba(201, 130, 88, 0.24);
 
   --bubble-me: #4A2F20;
   --bubble-me-border: rgba(223, 139, 90, 0.24);
@@ -108,17 +108,17 @@
   --bubble-stranger-border: rgba(245, 238, 228, 0.08);
   --bubble-stranger-text: #EFE9E1;
 
-  --warn: #E5B254;
-  --warn-soft: rgba(229, 178, 84, 0.13);
-  --warn-border: rgba(229, 178, 84, 0.30);
-  --live: #22C55E;
-  --live-soft: rgba(34, 197, 94, 0.14);
-  --live-border: rgba(34, 197, 94, 0.34);
-  --glyph-1: rgba(173, 165, 155, 0.14);
-  --glyph-2: rgba(173, 165, 155, 0.24);
-  --glyph-3: rgba(223, 139, 90, 0.24);
-  --glyph-4: rgba(223, 139, 90, 0.40);
-  --danger: #E87366;
+  --warn: #D4A653;
+  --warn-soft: rgba(212, 166, 83, 0.11);
+  --warn-border: rgba(212, 166, 83, 0.24);
+  --live: #52A678;
+  --live-soft: rgba(82, 166, 120, 0.11);
+  --live-border: rgba(82, 166, 120, 0.24);
+  --glyph-1: rgba(173, 165, 155, 0.09);
+  --glyph-2: rgba(173, 165, 155, 0.16);
+  --glyph-3: rgba(201, 130, 88, 0.14);
+  --glyph-4: rgba(201, 130, 88, 0.24);
+  --danger: #D9766B;
   --danger-soft: rgba(232, 115, 102, 0.13);
   --danger-border: rgba(232, 115, 102, 0.30);
 
@@ -333,9 +333,13 @@ button:disabled {
   height: 100%;
   pointer-events: none;
   z-index: 0;
-  opacity: 0.94;
-  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.88) 78%, transparent 100%);
-  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.88) 78%, transparent 100%);
+  opacity: 0.72;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.90) 0%, rgba(0, 0, 0, 0.85) 78%, transparent 100%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.90) 0%, rgba(0, 0, 0, 0.85) 78%, transparent 100%);
+}
+
+[data-theme="light"] .hero-field {
+  opacity: 0.92;
 }
 
 .hero-band-inner {
@@ -1884,8 +1888,8 @@ button:disabled {
 }
 
 .status-indicator.is-connected {
-  background: #34D399;
-  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.22);
+  background: var(--live);
+  box-shadow: 0 0 0 3px var(--live-soft);
   animation: liveDotPulse 2.4s ease-in-out infinite;
 }
 
