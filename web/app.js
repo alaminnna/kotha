@@ -806,6 +806,7 @@
         if (evt.id) handleMsgAck(evt.id);
         break;
       case 'partner_reconnecting':
+        setPartnerHeader('Stranger reconnecting...', 'left');
         showConnPill('Stranger reconnecting...');
         break;
       case 'partner_reconnected':
@@ -860,6 +861,7 @@
       case 'partner_left': {
         const wasResuming = resumeTimeoutId !== null;
         clearResumeStorage();
+        hideConnPill();
         state.partnerConnected = false;
         setTypingIndicator(false);
         if (wasResuming) {
