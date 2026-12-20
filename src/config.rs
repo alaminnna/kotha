@@ -136,7 +136,7 @@ impl Config {
             .map(|s| s.trim().to_string())
             .unwrap_or_default();
         let capacity: usize = env::var("CAPACITY")
-            .unwrap_or_else(|_| "2500".to_string())
+            .unwrap_or_else(|_| "3000".to_string())
             .trim()
             .parse()
             .map_err(|_| "CAPACITY must be a valid integer".to_string())?;

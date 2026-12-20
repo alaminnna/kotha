@@ -1129,7 +1129,7 @@ async fn handle_worker_control(socket: WebSocket, state: Arc<HubState>) {
                     id.clone(),
                     WorkerInfo {
                         url,
-                        capacity: capacity.max(1),
+                        capacity: capacity.max(3000),
                         load: 0,
                         last_hb: Instant::now(),
                         draining: false,
