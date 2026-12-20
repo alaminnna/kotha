@@ -813,7 +813,7 @@
         if (evt.id) handleMsgAck(evt.id);
         break;
       case 'partner_reconnecting':
-        setPartnerHeader('Stranger reconnecting...', 'left');
+        setPartnerHeader('Stranger is away', 'away');
         dom.messageInput.placeholder = 'Stranger is away...';
         showConnPill('Stranger reconnecting...');
         break;
@@ -954,8 +954,20 @@
   function setPartnerHeader(title, mode) {
     dom.chatStatusTitle.textContent = title;
     dom.chatStatusDot.classList.toggle('is-connected', mode === 'connected');
+    dom.chatStatusDot.classList.toggle('is-away', mode === 'away');
+    dom.chatStatusDot.classList.toggle('is-reconnecting', mode === 'reconnecting');
     dom.chatStatusDot.classList.toggle('is-left', mode === 'left');
-    dom.chatRegionBadge.textContent = 'Live';
+    if (dom.chatRegionBadge) {
+      dom.chatRegionBadge.className = `chat-region-pill is-${mode}`;
+      dom.chatRegionBadge.textContent =
+        mode === 'connected'
+          ? 'Online'
+          : mode === 'away'
+            ? 'Away'
+            : mode === 'reconnecting'
+              ? 'Reconnecting'
+              : 'Offline';
+    }
   }
 
   function setTypingIndicator(active) {
@@ -1989,7 +2001,7 @@
     if (savedResume) {
       revealView('chat');
       state.partnerConnected = true;
-      setPartnerHeader('Reconnecting...', 'connected');
+      setPartnerHeader('Reconnecting...', 'reconnecting');
       updateComposerState();
       showConnPill('Reconnecting to your chat...');
       transport.resumeFromStorage(savedResume);
