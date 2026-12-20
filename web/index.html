@@ -153,20 +153,20 @@
       <!-- ==================== VIEW 1: LANDING (STEP 1 OF 3) ==================== -->
       <section class="view view-landing is-active" id="view-landing" aria-labelledby="landing-title">
         <div class="landing-canvas">
-          <!-- Asymmetric editorial hero -->
+          <!-- Asymmetric Editorial Split Hero (strictly <= 4 text elements) -->
           <div class="hero-split">
             <div class="hero-copy">
-              <div class="hero-eyebrow stagger-1">
+              <div class="hero-live-pill stagger-1" aria-live="polite" aria-atomic="true">
                 <span class="pulse-dot" aria-hidden="true"></span>
-                <span><strong id="hero-online-count" class="tabular">0</strong> people talking right now</span>
+                <span><strong id="hero-online-count" class="tabular">0</strong> online right now</span>
               </div>
 
               <h1 class="hero-title stagger-2" id="landing-title">
-                Just talk.<br>No trace left behind.
+                Just talk.<br>Leave no trace.
               </h1>
 
               <p class="hero-subtitle stagger-3">
-                Instant 1-on-1 anonymous text conversations with real people worldwide or across Bangladesh. Zero accounts, zero stored history — close the tab and it vanishes.
+                Anonymous 1-on-1 text chat for Bangladesh and worldwide. Zero accounts, zero stored history, gone the moment you close the tab.
               </p>
 
               <div class="hero-cta-row stagger-4">
@@ -177,51 +177,16 @@
                     <path d="m13 5 7 7-7 7"></path>
                   </svg>
                 </button>
-                <button type="button" class="btn btn-ghost btn-lg" data-modal="about">
-                  How it works
-                </button>
+                <a href="#how-it-works" class="btn btn-ghost btn-lg">How it works</a>
               </div>
-
-              <ul class="trust-grid stagger-5" aria-label="Privacy guarantees">
-                <li class="trust-item">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                    <path d="m9 12 2 2 4-4"></path>
-                  </svg>
-                  <span>Zero history</span>
-                </li>
-                <li class="trust-item">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="8" r="4"></circle>
-                    <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"></path>
-                    <path d="M4 4l16 16"></path>
-                  </svg>
-                  <span>No signup</span>
-                </li>
-                <li class="trust-item">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="9"></circle>
-                    <path d="M12 7v5l3 2"></path>
-                  </svg>
-                  <span>Temporary</span>
-                </li>
-                <li class="trust-item">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M3 6h18"></path>
-                    <path d="M8 6V4h8v2"></path>
-                    <path d="M6 6l1 14h10l1-14"></path>
-                  </svg>
-                  <span>Auto-deleted</span>
-                </li>
-              </ul>
             </div>
 
-            <!-- Live Animated Conversation Preview (no fake phone/browser chrome) -->
+            <!-- Live Animated Conversation Preview -->
             <div class="hero-preview stagger-4" aria-hidden="true">
               <div class="preview-header">
                 <div class="preview-status">
                   <span class="preview-dot"></span>
-                  <span class="preview-title">Live preview</span>
+                  <span class="preview-title">Live room preview</span>
                 </div>
                 <span class="preview-badge" id="preview-region-badge">Worldwide</span>
               </div>
@@ -236,112 +201,134 @@
               </div>
 
               <div class="preview-foot">
-                <span class="preview-foot-tag">End-of-chat wipe</span>
+                <span class="preview-foot-tag">Memory only</span>
                 <span class="preview-foot-tag is-accent">Text only &middot; 18+</span>
               </div>
             </div>
           </div>
 
-          <!-- Clear 3-Step Flow Strip: Landing -> Before you start -> Chat -->
-          <div class="flow-strip stagger-5" aria-label="How a chat starts">
-            <div class="flow-step is-current">
-              <span class="flow-num tabular">01</span>
-              <div class="flow-copy">
-                <span class="flow-title">Arrive anonymously</span>
-                <span class="flow-desc">No account, email, or profile.</span>
-              </div>
-            </div>
-
-            <span class="flow-arrow" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M5 12h14"></path>
-                <path d="m13 6 6 6-6 6"></path>
+          <!-- Privacy Guarantee Strip (outside hero, single clean row) -->
+          <ul class="trust-strip stagger-5" aria-label="Privacy guarantees">
+            <li class="trust-item">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                <path d="m9 12 2 2 4-4"></path>
               </svg>
-            </span>
-
-            <div class="flow-step">
-              <span class="flow-num tabular">02</span>
-              <div class="flow-copy">
-                <span class="flow-title">Before you start</span>
-                <span class="flow-desc">Quick rules &amp; verification.</span>
-              </div>
-            </div>
-
-            <span class="flow-arrow" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M5 12h14"></path>
-                <path d="m13 6 6 6-6 6"></path>
+              <span>Zero chat history</span>
+            </li>
+            <li class="trust-item">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="8" r="4"></circle>
+                <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"></path>
+                <path d="M4 4l16 16"></path>
               </svg>
-            </span>
+              <span>No signup or profile</span>
+            </li>
+            <li class="trust-item">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"></circle>
+                <path d="M12 7v5l3 2"></path>
+              </svg>
+              <span>Temporary sessions</span>
+            </li>
+            <li class="trust-item">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 6h18"></path>
+                <path d="M8 6V4h8v2"></path>
+                <path d="M6 6l1 14h10l1-14"></path>
+              </svg>
+              <span>Deleted on exit</span>
+            </li>
+          </ul>
 
-            <div class="flow-step">
-              <span class="flow-num tabular">03</span>
-              <div class="flow-copy">
-                <span class="flow-title">Start chatting</span>
-                <span class="flow-desc">Instant 1-on-1 match, gone on exit.</span>
+          <!-- 3-Step Flow (How it works) -->
+          <section class="landing-section" id="how-it-works" aria-labelledby="flow-heading">
+            <div class="section-head">
+              <h2 class="section-title" id="flow-heading">Three steps from arrival to conversation.</h2>
+            </div>
+
+            <div class="flow-strip" aria-label="How a chat starts">
+              <div class="flow-step is-current">
+                <span class="flow-num tabular">01</span>
+                <div class="flow-copy">
+                  <span class="flow-title">Arrive anonymously</span>
+                  <span class="flow-desc">No account, email, or phone number required.</span>
+                </div>
+              </div>
+
+              <div class="flow-step">
+                <span class="flow-num tabular">02</span>
+                <div class="flow-copy">
+                  <span class="flow-title">Quick rules check</span>
+                  <span class="flow-desc">Confirm 18+ and pass one human verification.</span>
+                </div>
+              </div>
+
+              <div class="flow-step">
+                <span class="flow-num tabular">03</span>
+                <div class="flow-copy">
+                  <span class="flow-title">Talk 1-on-1</span>
+                  <span class="flow-desc">Instant random match. Everything vanishes on exit.</span>
+                </div>
               </div>
             </div>
-          </div>
+          </section>
 
-          <!-- Hallmark Coral/Cobalt-inspired Minimal Bento Feature Grid -->
+          <!-- Asymmetric Visual Bento Grid (4 items, 4 distinct surface treatments) -->
           <section class="landing-section" aria-labelledby="features-heading">
             <div class="section-head">
-              <span class="section-eyebrow">Built for real conversations</span>
-              <h2 class="section-title" id="features-heading">Fast, private, and quietly engineered.</h2>
+              <h2 class="section-title" id="features-heading">Fast, private, and built to stay out of the way.</h2>
             </div>
 
             <div class="feature-bento">
-              <article class="bento-card bento-wide">
-                <div class="bento-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-                  </svg>
+              <article class="bento-card bento-wide bento-tone-halftone">
+                <div class="bento-top">
+                  <span class="bento-stat tabular">&lt;50ms</span>
+                  <span class="bento-tag">Match engine</span>
                 </div>
                 <h3 class="bento-title">Instant pairing</h3>
-                <p class="bento-desc">Powered by an event-driven Rust matchmaker and multi-worker load balancing so two waiting strangers connect in milliseconds.</p>
+                <p class="bento-desc">An event-driven Rust matchmaker balances traffic across live workers so waiting strangers connect right away.</p>
               </article>
 
-              <article class="bento-card">
+              <article class="bento-card bento-tone-accent">
                 <div class="bento-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
                     <path d="m9 12 2 2 4-4"></path>
                   </svg>
                 </div>
                 <h3 class="bento-title">Zero stored history</h3>
-                <p class="bento-desc">No database, no logs, no profiles. Every conversation lives in memory and vanishes the moment you leave.</p>
+                <p class="bento-desc">No database, no logs, no profiles. Every chat exists in memory only while the room is open.</p>
               </article>
 
-              <article class="bento-card">
-                <div class="bento-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-                    <path d="M8 10h8"></path>
-                    <path d="M8 14h4"></path>
-                  </svg>
+              <article class="bento-card bento-tone-surface">
+                <div class="bento-mini-reacts" aria-hidden="true">
+                  <span class="mini-pill">❤️ 2</span>
+                  <span class="mini-pill">😂 1</span>
+                  <span class="mini-pill is-active">🔥 1</span>
                 </div>
                 <h3 class="bento-title">Replies &amp; reactions</h3>
-                <p class="bento-desc">Swipe or hover to quote reply, react with emojis, see live typing, read receipts, and Online / Away presence.</p>
+                <p class="bento-desc">Swipe or hover to quote reply, react with emojis, and see live typing, seen receipts, and Online / Away status.</p>
               </article>
 
-              <article class="bento-card bento-wide">
-                <div class="bento-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                  </svg>
+              <article class="bento-card bento-wide bento-tone-raised">
+                <div class="bento-chip-row" aria-hidden="true">
+                  <span class="filter-chip">Links blocked</span>
+                  <span class="filter-chip">Phone # filtered</span>
+                  <span class="filter-chip">Spam guard</span>
+                  <span class="filter-chip">12h bot shield</span>
                 </div>
-                <h3 class="bento-title">Cleaner, safer chats</h3>
-                <p class="bento-desc">Links, phone numbers, spam, and abusive terms are blocked automatically—plus one-time Cloudflare Turnstile keeps bots out for 12 hours.</p>
+                <h3 class="bento-title">Cleaner, safer conversations</h3>
+                <p class="bento-desc">Automated filters drop links, phone numbers, and abuse before they land. One Cloudflare Turnstile check keeps bots out for 12 hours.</p>
               </article>
             </div>
           </section>
 
-          <!-- Clean Accessible FAQ Accordion (matches FAQPage JSON-LD) -->
-          <section class="landing-section" id="faq" aria-labelledby="faq-heading">
-            <div class="section-head">
-              <span class="section-eyebrow">FAQ</span>
+          <!-- Asymmetric 2-Column FAQ Accordion (matches FAQPage JSON-LD) -->
+          <section class="landing-section faq-section" id="faq" aria-labelledby="faq-heading">
+            <div class="faq-intro">
               <h2 class="section-title" id="faq-heading">Common questions</h2>
+              <p class="faq-intro-sub">Short answers on privacy, speed, and how temporary rooms behave on mobile and desktop.</p>
             </div>
 
             <div class="faq-list">
@@ -395,10 +382,12 @@
             </div>
           </section>
 
-          <!-- Minimal Statement Closing CTA -->
+          <!-- Clean Statement Closing CTA -->
           <section class="landing-closing" aria-label="Start chatting">
-            <h2 class="closing-title">Ready when you are.</h2>
-            <p class="closing-sub">Open a clean anonymous chat in seconds—no signup, no clutter.</p>
+            <div class="closing-copy">
+              <h2 class="closing-title">Ready when you are.</h2>
+              <p class="closing-sub">Open a clean anonymous chat in seconds. No signup, no clutter.</p>
+            </div>
             <button type="button" class="btn btn-primary btn-lg cta-shimmer" id="landing-start-bottom-btn">
               <span>Start chatting</span>
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -407,11 +396,6 @@
               </svg>
             </button>
           </section>
-        </div>
-        <div class="desktop-chat-hints" aria-hidden="true">
-          <span><kbd>Enter</kbd> Send</span>
-          <span><kbd>Shift</kbd>+<kbd>Enter</kbd> New line</span>
-          <span><kbd>Esc</kbd> Next stranger</span>
         </div>
       </section>
 
