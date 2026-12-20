@@ -282,6 +282,131 @@
               </div>
             </div>
           </div>
+
+          <!-- Hallmark Coral/Cobalt-inspired Minimal Bento Feature Grid -->
+          <section class="landing-section" aria-labelledby="features-heading">
+            <div class="section-head">
+              <span class="section-eyebrow">Built for real conversations</span>
+              <h2 class="section-title" id="features-heading">Fast, private, and quietly engineered.</h2>
+            </div>
+
+            <div class="feature-bento">
+              <article class="bento-card bento-wide">
+                <div class="bento-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                  </svg>
+                </div>
+                <h3 class="bento-title">Instant pairing</h3>
+                <p class="bento-desc">Powered by an event-driven Rust matchmaker and multi-worker load balancing so two waiting strangers connect in milliseconds.</p>
+              </article>
+
+              <article class="bento-card">
+                <div class="bento-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    <path d="m9 12 2 2 4-4"></path>
+                  </svg>
+                </div>
+                <h3 class="bento-title">Zero stored history</h3>
+                <p class="bento-desc">No database, no logs, no profiles. Every conversation lives in memory and vanishes the moment you leave.</p>
+              </article>
+
+              <article class="bento-card">
+                <div class="bento-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                    <path d="M8 10h8"></path>
+                    <path d="M8 14h4"></path>
+                  </svg>
+                </div>
+                <h3 class="bento-title">Replies &amp; reactions</h3>
+                <p class="bento-desc">Swipe or hover to quote reply, react with emojis, see live typing, read receipts, and Online / Away presence.</p>
+              </article>
+
+              <article class="bento-card bento-wide">
+                <div class="bento-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                  </svg>
+                </div>
+                <h3 class="bento-title">Cleaner, safer chats</h3>
+                <p class="bento-desc">Links, phone numbers, spam, and abusive terms are blocked automatically—plus one-time Cloudflare Turnstile keeps bots out for 12 hours.</p>
+              </article>
+            </div>
+          </section>
+
+          <!-- Clean Accessible FAQ Accordion (matches FAQPage JSON-LD) -->
+          <section class="landing-section" id="faq" aria-labelledby="faq-heading">
+            <div class="section-head">
+              <span class="section-eyebrow">FAQ</span>
+              <h2 class="section-title" id="faq-heading">Common questions</h2>
+            </div>
+
+            <div class="faq-list">
+              <details class="faq-item" open>
+                <summary class="faq-q">
+                  <span>Is Kotha completely free to use?</span>
+                  <span class="faq-chevron" aria-hidden="true"></span>
+                </summary>
+                <p class="faq-a">Yes. Kotha is completely free with no subscriptions, paid tiers, or hidden fees.</p>
+              </details>
+
+              <details class="faq-item">
+                <summary class="faq-q">
+                  <span>Do I need an account, email, or phone number?</span>
+                  <span class="faq-chevron" aria-hidden="true"></span>
+                </summary>
+                <p class="faq-a">No. Kotha requires zero signup or profile. Just confirm you are 18+, pass one quick human check, and start chatting immediately.</p>
+              </details>
+
+              <details class="faq-item">
+                <summary class="faq-q">
+                  <span>Are my conversations saved anywhere?</span>
+                  <span class="faq-chevron" aria-hidden="true"></span>
+                </summary>
+                <p class="faq-a">Never. Messages stay only in temporary server memory during your live session and are wiped the instant you disconnect or skip.</p>
+              </details>
+
+              <details class="faq-item">
+                <summary class="faq-q">
+                  <span>Does Kotha work in Bangladesh and on slow mobile data?</span>
+                  <span class="faq-chevron" aria-hidden="true"></span>
+                </summary>
+                <p class="faq-a">Yes. Kotha has zero heavy frameworks, loads fast over 3G/4G/5G mobile networks, and pairs real people across Bangladesh and worldwide.</p>
+              </details>
+
+              <details class="faq-item">
+                <summary class="faq-q">
+                  <span>What happens if I switch apps or refresh during a chat?</span>
+                  <span class="faq-chevron" aria-hidden="true"></span>
+                </summary>
+                <p class="faq-a">Your chat slot is held for 20 seconds so switching apps or accidentally refreshing on /chat reconnects you right back. If your partner already left, we find someone new automatically.</p>
+              </details>
+
+              <details class="faq-item">
+                <summary class="faq-q">
+                  <span>Why do I only see human verification once?</span>
+                  <span class="faq-chevron" aria-hidden="true"></span>
+                </summary>
+                <p class="faq-a">After passing Cloudflare Turnstile once, Kotha stores a signed 12-hour session token so you can skip, reconnect, and start new chats without repeating verification.</p>
+              </details>
+            </div>
+          </section>
+
+          <!-- Minimal Statement Closing CTA -->
+          <section class="landing-closing" aria-label="Start chatting">
+            <h2 class="closing-title">Ready when you are.</h2>
+            <p class="closing-sub">Open a clean anonymous chat in seconds—no signup, no clutter.</p>
+            <button type="button" class="btn btn-primary btn-lg cta-shimmer" id="landing-start-bottom-btn">
+              <span>Start chatting</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14"></path>
+                <path d="m13 5 7 7-7 7"></path>
+              </svg>
+            </button>
+          </section>
         </div>
         <div class="desktop-chat-hints" aria-hidden="true">
           <span><kbd>Enter</kbd> Send</span>

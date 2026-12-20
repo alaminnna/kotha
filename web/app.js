@@ -804,8 +804,13 @@
             transport.disconnect();
             state.partnerConnected = false;
             resetChatMemory();
-            showToast('Previous chat ended while you were away.');
-            revealView('landing');
+            if (getValidTurnstileSession()) {
+              showToast('Previous chat ended — finding someone new.');
+              startMatchmaking(true);
+            } else {
+              showToast('Previous chat ended while you were away.');
+              revealView('landing');
+            }
           }
         }
         break;
@@ -876,8 +881,13 @@
         if (wasResuming) {
           transport.disconnect();
           resetChatMemory();
-          showToast('Previous chat ended.');
-          revealView('landing');
+          if (getValidTurnstileSession()) {
+            showToast('Stranger left — finding someone new.');
+            startMatchmaking(true);
+          } else {
+            showToast('Previous chat ended.');
+            revealView('landing');
+          }
           break;
         }
         setPartnerHeader('Disconnected', 'left');
@@ -1867,6 +1877,17 @@
       switchView('rules');
     });
 
+    const landingStartBottom = $('landing-start-bottom-btn');
+    if (landingStartBottom) {
+      landingStartBottom.addEventListener('click', () => {
+        const ban = getActiveBan();
+        if (ban) { renderBanOverlay(ban); return; }
+        soundEngine.tap();
+        haptics.trigger('tap');
+        switchView('rules');
+      });
+    }
+
     dom.rulesBackBtn.addEventListener('click', () => { soundEngine.tap(); haptics.trigger('tap'); switchView('landing'); });
     dom.agreeCheckbox.addEventListener('change', () => { soundEngine.tap(); haptics.trigger('tap'); updateRulesStartButton(); });
     dom.rulesStartBtn.addEventListener('click', () => { soundEngine.tap(); haptics.trigger('tap'); startMatchmaking(); });
@@ -2011,15 +2032,26 @@
         transport.disconnect();
         state.partnerConnected = false;
         resetChatMemory();
-        showToast('Previous chat ended.');
-        revealView('landing');
+        if (getValidTurnstileSession()) {
+          showToast('Previous chat ended — finding someone new.');
+          startMatchmaking(true);
+        } else {
+          showToast('Previous chat ended.');
+          revealView('landing');
+        }
       }, 8000);
       return;
     }
 
     if (window.location.pathname === '/chat') {
-      showToast('No active chat found.');
-      syncRoute('landing', false);
+      if (getValidTurnstileSession()) {
+        startMatchmaking(true);
+        return;
+      }
+      showToast('Verify once to start chatting.');
+      syncRoute('rules', false);
+      revealView('rules');
+      return;
     }
     heroPreview.start();
   }
