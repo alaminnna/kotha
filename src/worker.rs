@@ -32,7 +32,7 @@ use crate::proto::{
 const PARTNER_WAIT_TIMEOUT: Duration = Duration::from_secs(6);
 const LOCAL_QUEUE_TIMEOUT: Duration = Duration::from_secs(2);
 const DISCONNECT_GRACE_PERIOD: Duration = Duration::from_secs(20);
-const IDLE_TIMEOUT: Duration = Duration::from_secs(300);
+const IDLE_TIMEOUT: Duration = Duration::from_secs(22);
 const DEDUP_RING_CAP: usize = 16;
 
 struct PeerSlot {
@@ -144,8 +144,8 @@ impl WorkerState {
         false
     }
 
-    fn send_resume_token(&self, room_id: &str, ip_hash: &str, tx: &mpsc::Sender<Message>) {
-        let rtok = sign_resume_token(&self.config.hub_secret, room_id, ip_hash);
+    fn send_resume_token(&self, room_id: &str, slot: &str, tx: &mpsc::Sender<Message>) {
+        let rtok = sign_resume_token(&self.config.hub_secret, room_id, slot);
         if let Ok(json) = serde_json::to_string(&WorkerToClient::ResumeToken {
             room: room_id,
             token: &rtok,
@@ -260,8 +260,8 @@ impl WorkerState {
         );
 
         let _ = other.room_out.try_send(room_id.clone());
-        self.send_resume_token(&room_id, &other.ip_hash, &other.tx);
-        self.send_resume_token(&room_id, my_ip_hash, my_tx);
+        self.send_resume_token(&room_id, "a", &other.tx);
+        self.send_resume_token(&room_id, "b", my_tx);
         let _ = other.tx.try_send(Message::Text(MSG_PARTNER_JOINED.to_string()));
         let _ = my_tx.try_send(Message::Text(MSG_PARTNER_JOINED.to_string()));
         Some(room_id)
@@ -532,57 +532,56 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<WorkerState>, ip_has
 
                         current_room = Some(room.clone());
 
-                        if let Some((partner_tx, partner_ip)) = notify_pair {
-                            state.send_resume_token(&room, &partner_ip, &partner_tx);
-                            state.send_resume_token(&room, &ip_hash, &tx);
+                        if let Some((partner_tx, _partner_ip)) = notify_pair {
+                            state.send_resume_token(&room, "a", &partner_tx);
+                            state.send_resume_token(&room, "b", &tx);
                             let _ = partner_tx.try_send(Message::Text(MSG_PARTNER_JOINED.to_string()));
                             let _ = tx.try_send(Message::Text(MSG_PARTNER_JOINED.to_string()));
                         }
                     }
 
                     ClientToWorker::Resume { room, token } => {
-                        if !verify_resume_token(&state.config.hub_secret, &room, &ip_hash, &token) {
+                        let Some(slot) =
+                            verify_resume_token(&state.config.hub_secret, &room, &token)
+                        else {
                             let _ = tx.try_send(Message::Text(MSG_ERR_RESUME_FAILED.to_string()));
                             continue;
-                        }
+                        };
 
                         let mut resumed = false;
                         let mut partner_tx: Option<mpsc::Sender<Message>> = None;
                         if let Some(mut entry) = state.rooms.get_mut(&room) {
-                            if entry
-                                .a
-                                .as_ref()
-                                .map(|p| p.disconnected_at.is_some())
-                                .unwrap_or(false)
-                            {
+                            if slot == 'a' {
                                 if let Some(ref mut a) = entry.a {
+                                    // Always take over slot 'a' even if the old half-open Wi-Fi socket
+                                    // hasn't timed out yet; replacing `a.id` prevents the old socket's
+                                    // eventual close from disturbing this live resumed connection.
                                     a.id = my_id;
                                     a.tx = tx.clone();
                                     a.disconnected_at = None;
+                                    resumed = true;
                                 }
-                                if let Some(ref b) = entry.b {
-                                    if b.disconnected_at.is_none() {
-                                        partner_tx = Some(b.tx.clone());
+                                if resumed {
+                                    if let Some(ref b) = entry.b {
+                                        if b.disconnected_at.is_none() {
+                                            partner_tx = Some(b.tx.clone());
+                                        }
                                     }
                                 }
-                                resumed = true;
-                            } else if entry
-                                .b
-                                .as_ref()
-                                .map(|p| p.disconnected_at.is_some())
-                                .unwrap_or(false)
-                            {
+                            } else if slot == 'b' {
                                 if let Some(ref mut b) = entry.b {
                                     b.id = my_id;
                                     b.tx = tx.clone();
                                     b.disconnected_at = None;
+                                    resumed = true;
                                 }
-                                if let Some(ref a) = entry.a {
-                                    if a.disconnected_at.is_none() {
-                                        partner_tx = Some(a.tx.clone());
+                                if resumed {
+                                    if let Some(ref a) = entry.a {
+                                        if a.disconnected_at.is_none() {
+                                            partner_tx = Some(a.tx.clone());
+                                        }
                                     }
                                 }
-                                resumed = true;
                             }
                         }
 

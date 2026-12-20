@@ -552,7 +552,7 @@
 
     function startPing() {
       stopPing();
-      pingTimer = setInterval(() => safeSend(workerSocket, { t: 'ping' }), 20000);
+      pingTimer = setInterval(() => safeSend(workerSocket, { t: 'ping' }), 10000);
     }
 
     function closeSocket(ws) {

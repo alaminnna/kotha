@@ -76,34 +76,39 @@ pub fn verify_queue_pass(secret: &str, _ip_hash: &str, token: &str) -> bool {
     mac.verify_slice(&sig_bytes).is_ok()
 }
 
-pub fn sign_resume_token(secret: &str, room_id: &str, _ip_hash: &str) -> String {
+/// Sign a slot-bound resume token: `<slot>.<expiry_unix>.<hex_hmac>` (`slot` is `'a'` or `'b'`).
+/// Bound to room + slot + expiry (NOT raw IP) so Wi-Fi/4G/IPv4/IPv6 switches and half-open
+/// sockets always reattach cleanly to the exact same peer slot.
+pub fn sign_resume_token(secret: &str, room_id: &str, slot: &str) -> String {
     let expiry = now_unix_secs() + RESUME_TOKEN_TTL_SECS;
-    let payload = format!("resume:{room_id}:{expiry}");
+    let payload = format!("resume:{room_id}:{slot}:{expiry}");
     let mut mac =
         HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key length");
     mac.update(payload.as_bytes());
-    format!("{expiry}.{}", hex::encode(mac.finalize().into_bytes()))
+    format!("{slot}.{expiry}.{}", hex::encode(mac.finalize().into_bytes()))
 }
 
-pub fn verify_resume_token(secret: &str, room_id: &str, _ip_hash: &str, token: &str) -> bool {
-    let Some((expiry_str, sig_hex)) = token.split_once('.') else {
-        return false;
+/// Returns `Some('a')` or `Some('b')` when the slot-bound resume token is valid and unexpired.
+pub fn verify_resume_token(secret: &str, room_id: &str, token: &str) -> Option<char> {
+    let mut parts = token.splitn(3, '.');
+    let slot_str = parts.next()?;
+    let expiry_str = parts.next()?;
+    let sig_hex = parts.next()?;
+    let slot_ch = match slot_str {
+        "a" => 'a',
+        "b" => 'b',
+        _ => return None,
     };
-    let Ok(expiry) = expiry_str.parse::<u64>() else {
-        return false;
-    };
+    let expiry = expiry_str.parse::<u64>().ok()?;
     if now_unix_secs() > expiry {
-        return false;
+        return None;
     }
-    let Ok(sig_bytes) = hex::decode(sig_hex) else {
-        return false;
-    };
-    let payload = format!("resume:{room_id}:{expiry}");
-    let Ok(mut mac) = HmacSha256::new_from_slice(secret.as_bytes()) else {
-        return false;
-    };
+    let sig_bytes = hex::decode(sig_hex).ok()?;
+    let payload = format!("resume:{room_id}:{slot_str}:{expiry}");
+    let mut mac = HmacSha256::new_from_slice(secret.as_bytes()).ok()?;
     mac.update(payload.as_bytes());
-    mac.verify_slice(&sig_bytes).is_ok()
+    mac.verify_slice(&sig_bytes).ok()?;
+    Some(slot_ch)
 }
 
 pub fn now_unix_secs() -> u64 {
