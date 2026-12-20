@@ -160,6 +160,10 @@ powershell -ExecutionPolicy Bypass -File bench\run_2worker_bench.ps1
 
 ---
 
+## Author
+
+Built and maintained by **Al A Min (Alaminnna)** — [alaminnna.ami.bd](https://alaminnna.ami.bd) · [GitHub (@alaminnnnna)](https://github.com/alaminnnnna)
+
 <p align="center">
   Built with Rust, Axum, Tokio &amp; Vanilla Web · Live at <a href="https://kotha.dpdns.org"><strong>kotha.dpdns.org</strong></a>
 </p>
