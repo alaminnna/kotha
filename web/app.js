@@ -159,6 +159,7 @@
     menuBlockBtn: $('menu-block-btn'),
     chatStream: $('chat-stream'),
     typingIndicator: $('typing-indicator'),
+    chatComposer: $('chat-composer'),
     nextBtn: $('next-btn'),
     nextBtnLabel: $('next-btn-label'),
     messageInput: $('message-input'),
@@ -799,15 +800,12 @@
             transport.disconnect();
             switchView('rules');
           } else if (evt.msg.includes('Chat session expired')) {
-            const wasResuming = resumeTimeoutId !== null;
             clearResumeStorage();
-            if (wasResuming) {
-              transport.disconnect();
-              state.partnerConnected = false;
-              resetChatMemory();
-              showToast('Previous chat ended.');
-              revealView('landing');
-            }
+            transport.disconnect();
+            state.partnerConnected = false;
+            resetChatMemory();
+            showToast('Previous chat ended while you were away.');
+            revealView('landing');
           }
         }
         break;
@@ -816,12 +814,14 @@
         break;
       case 'partner_reconnecting':
         setPartnerHeader('Stranger reconnecting...', 'left');
+        dom.messageInput.placeholder = 'Stranger is away...';
         showConnPill('Stranger reconnecting...');
         break;
       case 'partner_reconnected':
         clearTimeout(resumeTimeoutId);
         resumeTimeoutId = null;
         state.partnerConnected = true;
+        dom.messageInput.placeholder = 'Type a message...';
         setPartnerHeader('Chatting with a stranger', 'connected');
         updateComposerState();
         showConnPill('Back online', true);
@@ -1390,6 +1390,15 @@
     dom.charCounter.classList.toggle('is-at-limit', len >= max);
     dom.messageInput.disabled = !state.partnerConnected;
     dom.sendBtn.disabled = !state.partnerConnected || dom.messageInput.value.trim().length === 0;
+    if (dom.chatComposer) {
+      dom.chatComposer.classList.toggle('is-disconnected', !state.partnerConnected);
+    }
+    if (!state.nextConfirmArmed && dom.nextBtnLabel) {
+      dom.nextBtnLabel.textContent = state.partnerConnected ? 'Next' : 'Find someone new';
+    }
+    if (state.partnerConnected) {
+      dom.messageInput.placeholder = 'Type a message...';
+    }
   }
 
   function autoResizeTextarea() {

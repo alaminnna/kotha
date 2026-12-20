@@ -80,6 +80,7 @@ pub struct HubState {
     hub_clients: AtomicUsize,
     online_cached: AtomicUsize,
     last_broadcast_online: AtomicUsize,
+    started_at: Instant,
 }
 
 impl HubState {
@@ -110,6 +111,7 @@ impl HubState {
             hub_clients: AtomicUsize::new(0),
             online_cached: AtomicUsize::new(0),
             last_broadcast_online: AtomicUsize::new(usize::MAX),
+            started_at: Instant::now(),
         }))
     }
 
@@ -612,7 +614,7 @@ pub async fn run_hub(config: Config) -> Result<(), String> {
     let app = Router::new()
         .route("/health", get(health_handler))
         .route("/stats", get(stats_handler))
-        .route("/", get(client_ws_handler))
+        .route("/", get(root_handler))
         .route("/ws", get(client_ws_handler))
         .route("/internal", get(worker_ws_handler))
         .with_state(state);
@@ -646,6 +648,201 @@ async fn stats_handler(State(state): State<Arc<HubState>>) -> impl IntoResponse 
     )
 }
 
+#[cfg(target_os = "linux")]
+fn read_proc_rss_mb() -> f64 {
+    let Ok(status) = std::fs::read_to_string("/proc/self/status") else {
+        return 0.0;
+    };
+    for line in status.lines() {
+        if let Some(rest) = line.strip_prefix("VmRSS:") {
+            if let Some(kb_str) = rest.split_whitespace().next() {
+                if let Ok(kb) = kb_str.parse::<f64>() {
+                    return ((kb / 1024.0) * 10.0).round() / 10.0;
+                }
+            }
+        }
+    }
+    0.0
+}
+
+#[cfg(not(target_os = "linux"))]
+fn read_proc_rss_mb() -> f64 {
+    0.0
+}
+
+#[cfg(target_os = "linux")]
+fn read_proc_cpu_secs() -> f64 {
+    let Ok(stat) = std::fs::read_to_string("/proc/self/stat") else {
+        return 0.0;
+    };
+    let Some(end) = stat.rfind(')') else {
+        return 0.0;
+    };
+    let fields: Vec<&str> = stat[end + 1..].split_whitespace().collect();
+    if fields.len() > 13 {
+        let utime: f64 = fields[11].parse().unwrap_or(0.0);
+        let stime: f64 = fields[12].parse().unwrap_or(0.0);
+        return (((utime + stime) / 100.0) * 10.0).round() / 10.0;
+    }
+    0.0
+}
+
+#[cfg(not(target_os = "linux"))]
+fn read_proc_cpu_secs() -> f64 {
+    0.0
+}
+
+const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kotha Hub — Live Status</title>
+<style>
+  :root{--bg:#0C0B0A;--card:#161412;--line:rgba(255,255,255,.08);--text:#F4F0EA;--muted:#A89F94;--accent:#DF8B5A;--ok:#5CC98A;--warn:#E5B567}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100dvh;padding:24px 16px}
+  .wrap{max-width:860px;margin:0 auto}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:10px}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 12px var(--ok)}
+  h1{font-size:1.35rem;font-weight:700;letter-spacing:-.02em}
+  .sub{font-size:.82rem;color:var(--muted)}
+  .pill{font-size:.75rem;padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--muted)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+  .label{font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
+  .val{font-size:1.65rem;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+  .val.accent{color:var(--accent)}
+  .bar-bg{height:6px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:10px}
+  .bar{height:100%;border-radius:999px;background:var(--accent);width:0%;transition:width .35s ease}
+  .sec-title{font-size:.82rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin:20px 0 10px}
+  .workers{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+  .w-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .w-id{font-weight:650;font-size:.98rem}
+  .badge{font-size:.7rem;padding:3px 9px;border-radius:999px;background:rgba(92,201,138,.14);color:var(--ok);font-weight:600}
+  .badge.drain{background:rgba(229,181,103,.15);color:var(--warn)}
+  .w-meta{display:flex;justify-content:space-between;font-size:.82rem;color:var(--muted);font-variant-numeric:tabular-nums}
+  .err{color:#E87366;font-size:.85rem;margin-top:10px}
+  footer{margin-top:26px;font-size:.75rem;color:var(--muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <span class="dot" id="dot"></span>
+      <div>
+        <h1>Kotha Hub Status</h1>
+        <div class="sub">Real-time cluster metrics &middot; auto-refreshes every 3s</div>
+      </div>
+    </div>
+    <span class="pill" id="updated">Loading...</span>
+  </header>
+
+  <div class="grid">
+    <div class="card"><div class="label">Online Users</div><div class="val accent" id="online">-</div></div>
+    <div class="card"><div class="label">Queue Waiting</div><div class="val" id="queue">-</div></div>
+    <div class="card"><div class="label">Awake Workers</div><div class="val" id="awake">-</div></div>
+    <div class="card"><div class="label">Cluster Util</div><div class="val" id="util">-</div><div class="bar-bg"><div class="bar" id="util-bar"></div></div></div>
+  </div>
+
+  <div class="grid">
+    <div class="card"><div class="label">Hub RAM (RSS)</div><div class="val" id="rss">-</div></div>
+    <div class="card"><div class="label">Hub CPU Time</div><div class="val" id="cpu">-</div></div>
+    <div class="card"><div class="label">Hub Uptime</div><div class="val" id="uptime">-</div></div>
+    <div class="card"><div class="label">Total Capacity</div><div class="val" id="cap">-</div></div>
+  </div>
+
+  <div class="sec-title">Connected Workers</div>
+  <div class="workers" id="workers"><div class="card"><div class="sub">Checking workers...</div></div></div>
+  <div class="err" id="err"></div>
+
+  <footer>
+    <span>Zero IPs &middot; Zero secrets &middot; Zero chat logs</span>
+    <span id="hub-clients">Hub WS: -</span>
+  </footer>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+function fmtUp(s){s=Math.floor(s||0);const d=Math.floor(s/86400),h=Math.floor((s%86400)/3600),m=Math.floor((s%3600)/60),sec=s%60;return(d?d+'d ':'')+(h?h+'h ':'')+m+'m '+sec+'s';}
+async function load(){
+  try{
+    const r=await fetch('/health',{cache:'no-store'});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const d=await r.json();
+    $('err').textContent='';
+    $('dot').style.background=d.ok?'var(--ok)':'#E87366';
+    $('online').textContent=d.online??0;
+    $('queue').textContent=d.queue_len??0;
+    $('awake').textContent=(d.awake??0)+' / '+(d.min_awake??0);
+    $('util').textContent=(d.util_pct??0).toFixed(1)+'%';
+    $('util-bar').style.width=Math.min(100,d.util_pct||0)+'%';
+    $('rss').textContent=d.hub_rss_mb>0?d.hub_rss_mb.toFixed(1)+' MB':'N/A';
+    $('cpu').textContent=d.hub_cpu_secs>0?d.hub_cpu_secs.toFixed(1)+' s':'N/A';
+    $('uptime').textContent=fmtUp(d.hub_uptime_secs);
+    $('cap').textContent=(d.total_load??0)+' / '+(d.capacity??0);
+    $('hub-clients').textContent='Hub WS: '+(d.hub_clients??0);
+    const wEl=$('workers');
+    wEl.textContent='';
+    const list=Array.isArray(d.workers)?d.workers:[];
+    if(!list.length){const c=document.createElement('div');c.className='card';const s=document.createElement('div');s.className='sub';s.textContent='No active workers registered.';c.appendChild(s);wEl.appendChild(c);}
+    list.forEach(w=>{
+      const c=document.createElement('div');c.className='card';
+      const hd=document.createElement('div');hd.className='w-head';
+      const id=document.createElement('span');id.className='w-id';id.textContent=w.id;
+      const bd=document.createElement('span');bd.className='badge'+(w.draining?' drain':'');bd.textContent=w.draining?'Draining':'Active';
+      hd.append(id,bd);
+      const mt=document.createElement('div');mt.className='w-meta';
+      const l=document.createElement('span');l.textContent=w.load+' / '+w.capacity+' ('+w.util_pct+'%)';
+      const hb=document.createElement('span');hb.textContent='HB '+w.hb_ago_secs+'s ago';
+      mt.append(l,hb);
+      const bg=document.createElement('div');bg.className='bar-bg';
+      const b=document.createElement('div');b.className='bar';b.style.width=Math.min(100,w.util_pct||0)+'%';
+      bg.appendChild(b);
+      c.append(hd,mt,bg);
+      wEl.appendChild(c);
+    });
+    $('updated').textContent='Updated '+new Date().toLocaleTimeString();
+  }catch(e){
+    $('dot').style.background='#E87366';
+    $('err').textContent='Failed to load metrics: '+e.message;
+  }
+}
+load();setInterval(load,3000);
+</script>
+</body>
+</html>"##;
+
+async fn root_handler(
+    ws: Option<WebSocketUpgrade>,
+    headers: HeaderMap,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<HubState>>,
+) -> impl IntoResponse {
+    let is_ws = headers
+        .get(axum::http::header::UPGRADE)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.eq_ignore_ascii_case("websocket"))
+        .unwrap_or(false);
+    if is_ws {
+        if let Some(upgrade) = ws {
+            return client_ws_handler(upgrade, headers, ConnectInfo(peer), State(state))
+                .await
+                .into_response();
+        }
+    }
+    (
+        StatusCode::OK,
+        [
+            (axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (axum::http::header::CACHE_CONTROL, "no-store"),
+        ],
+        DASHBOARD_HTML,
+    )
+        .into_response()
+}
+
 async fn health_handler(State(state): State<Arc<HubState>>) -> impl IntoResponse {
     let stats = state.cluster_stats();
     let online = state.online_cached.load(Ordering::Relaxed);
@@ -655,6 +852,37 @@ async fn health_handler(State(state): State<Arc<HubState>>) -> impl IntoResponse
         .min_awake_workers
         .min(state.config.wake_urls.len());
     let queue_len = state.queue.lock().await.len();
+    let hub_clients = state.hub_clients.load(Ordering::Relaxed);
+    let hub_rss_mb = read_proc_rss_mb();
+    let hub_cpu_secs = read_proc_cpu_secs();
+    let hub_uptime_secs = state.started_at.elapsed().as_secs();
+
+    let mut workers: Vec<serde_json::Value> = state
+        .workers
+        .iter()
+        .map(|entry| {
+            let info = entry.value();
+            let w_util = if info.capacity > 0 {
+                (((info.load as f64 / info.capacity as f64) * 1000.0).round()) / 10.0
+            } else {
+                0.0
+            };
+            serde_json::json!({
+                "id": entry.key(),
+                "load": info.load,
+                "capacity": info.capacity,
+                "util_pct": w_util,
+                "draining": info.draining,
+                "hb_ago_secs": info.last_hb.elapsed().as_secs(),
+            })
+        })
+        .collect();
+    workers.sort_by(|a, b| {
+        a.get("id")
+            .and_then(|v| v.as_str())
+            .cmp(&b.get("id").and_then(|v| v.as_str()))
+    });
+
     (
         StatusCode::OK,
         [
@@ -664,12 +892,17 @@ async fn health_handler(State(state): State<Arc<HubState>>) -> impl IntoResponse
         axum::Json(serde_json::json!({
             "ok": true,
             "online": online,
+            "hub_clients": hub_clients,
             "awake": stats.awake,
             "min_awake": min_awake,
             "total_load": stats.total_load,
             "capacity": stats.total_capacity,
             "util_pct": util_pct,
             "queue_len": queue_len,
+            "hub_rss_mb": hub_rss_mb,
+            "hub_cpu_secs": hub_cpu_secs,
+            "hub_uptime_secs": hub_uptime_secs,
+            "workers": workers,
         })),
     )
 }

@@ -1957,6 +1957,31 @@ button:disabled {
   cursor: pointer;
 }
 
+/* Hide dead input box & Send button when stranger disconnects; expand Next button cleanly */
+.chat-composer.is-disconnected .composer-input-wrap,
+.chat-composer.is-disconnected .composer-send-btn,
+.chat-composer.is-disconnected .composer-esc-hint {
+  display: none;
+}
+
+.chat-composer.is-disconnected .composer-dock {
+  justify-content: center;
+}
+
+.chat-composer.is-disconnected .composer-next-btn {
+  flex: 1;
+  max-width: 320px;
+  min-height: 46px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+  font-weight: 650;
+}
+
+.chat-composer.is-disconnected .composer-next-btn:hover {
+  background: var(--accent-hover);
+}
+
 /* Inline Header Connection Pill */
 .conn-pill {
   display: inline-flex;
