@@ -31,7 +31,7 @@ use crate::proto::{
 
 const PARTNER_WAIT_TIMEOUT: Duration = Duration::from_secs(6);
 const LOCAL_QUEUE_TIMEOUT: Duration = Duration::from_secs(2);
-const DISCONNECT_GRACE_PERIOD: Duration = Duration::from_secs(12);
+const DISCONNECT_GRACE_PERIOD: Duration = Duration::from_secs(15);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(300);
 const DEDUP_RING_CAP: usize = 16;
 

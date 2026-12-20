@@ -476,6 +476,14 @@ impl HubState {
                 let _ = b.done_tx.send(());
             }
             if sent_a && sent_b {
+                // Optimistically bump matched Worker's load immediately so burst traffic
+                // balances 50/50 across w1 & w2 before the next 5s heartbeat arrives.
+                for mut w in self.workers.iter_mut() {
+                    if w.url == worker_url {
+                        w.load = w.load.saturating_add(2);
+                        break;
+                    }
+                }
                 return;
             }
         }

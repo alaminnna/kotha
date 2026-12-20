@@ -582,6 +582,9 @@
         if (isResume && resumeSession) {
           safeSend(ws, { t: 'resume', room: resumeSession.room, token: resumeSession.token });
         } else {
+          if (state.view === 'queue' && dom.queueCard.classList.contains('is-matched')) {
+            dom.queueMeta.textContent = 'Connected — waiting for partner...';
+          }
           safeSend(ws, { t: 'enter', room, token });
         }
       };
@@ -645,7 +648,7 @@
                 transport.disconnect();
                 startMatchmaking(true);
               }
-            }, 4000);
+            }, 7500);
             connectWorker(msg.worker, msg.room, msg.token, false);
           } else {
             handleTransportEvent(msg);
@@ -1837,8 +1840,23 @@
       haptics.trigger('warning');
       showToast('Stranger blocked.');
       transport.send({ t: 'block' });
+      clearResumeStorage();
       if (!transport.isOnWorker()) startMatchmaking(true);
-      else { resetChatMemory(); state.partnerConnected = false; startQueueFeedback(); switchView('queue'); }
+      else {
+        resetChatMemory();
+        state.partnerConnected = false;
+        dom.queueCard.classList.remove('is-matched');
+        startQueueFeedback();
+        switchView('queue');
+        clearTimeout(state.nextRequeueFallbackTimer);
+        state.nextRequeueFallbackTimer = setTimeout(() => {
+          state.nextRequeueFallbackTimer = null;
+          if (state.view === 'queue' && !state.partnerConnected && !dom.queueCard.classList.contains('is-matched')) {
+            transport.disconnect();
+            startMatchmaking(true);
+          }
+        }, 1200);
+      }
     });
 
     document.querySelectorAll('[data-modal]').forEach((btn) => {
@@ -1912,7 +1930,7 @@
         resetChatMemory();
         showToast('Previous chat ended.');
         revealView('landing');
-      }, 5000);
+      }, 8000);
       return;
     }
 
