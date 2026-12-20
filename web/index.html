@@ -118,9 +118,8 @@
   <script src="./app.js" defer></script>
 </head>
 <body>
-  <!-- Soft warm organic vignette backdrop + Cobalt-style ASCII signal field -->
+  <!-- Soft warm organic vignette backdrop -->
   <div class="ambient-bg" aria-hidden="true"></div>
-  <canvas id="ambient-field" class="ambient-field" aria-hidden="true"></canvas>
 
   <div class="app-shell" id="app-shell">
     <!-- ==================== PERSISTENT MINIMAL TOP BAR ==================== -->
@@ -154,9 +153,12 @@
     <main class="main-stage" id="main-stage">
       <!-- ==================== VIEW 1: LANDING (STEP 1 OF 3) ==================== -->
       <section class="view view-landing is-active" id="view-landing" aria-labelledby="landing-title">
-        <div class="landing-canvas">
-          <!-- Asymmetric Editorial Split Hero (strictly <= 4 text elements) -->
-          <div class="hero-split">
+        <!-- Hero Band (full-bleed host for the Cobalt-style ASCII signal field) -->
+        <div class="hero-band" id="hero-band">
+          <canvas id="ambient-field" class="hero-field" aria-hidden="true"></canvas>
+          <div class="hero-band-inner">
+            <!-- Asymmetric Editorial Split Hero (strictly <= 4 text elements) -->
+            <div class="hero-split">
             <div class="hero-copy">
               <div class="hero-live-pill stagger-1" aria-live="polite" aria-atomic="true">
                 <span class="pulse-dot" aria-hidden="true"></span>
@@ -208,9 +210,12 @@
               </div>
             </div>
           </div>
+          </div>
+        </div>
 
+        <div class="landing-canvas">
           <!-- Privacy Guarantee Strip (outside hero, single clean row) -->
-          <ul class="trust-strip stagger-5" aria-label="Privacy guarantees">
+          <ul class="trust-strip" data-reveal aria-label="Privacy guarantees">
             <li class="trust-item">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
@@ -244,7 +249,7 @@
           </ul>
 
           <!-- 3-Step Flow (How it works) -->
-          <section class="landing-section" id="how-it-works" aria-labelledby="flow-heading">
+          <section class="landing-section" id="how-it-works" data-reveal aria-labelledby="flow-heading">
             <div class="section-head">
               <h2 class="section-title" id="flow-heading">Three steps from arrival to conversation.</h2>
             </div>
@@ -283,7 +288,7 @@
             </div>
 
             <div class="feature-bento">
-              <article class="bento-card bento-wide bento-tone-halftone">
+              <article class="bento-card bento-wide bento-tone-halftone" data-reveal style="--reveal-delay: 0ms">
                 <div class="bento-top">
                   <span class="bento-stat tabular">&lt;50ms</span>
                   <span class="bento-tag">Match engine</span>
@@ -292,7 +297,7 @@
                 <p class="bento-desc">An event-driven Rust matchmaker balances traffic across live workers so waiting strangers connect right away.</p>
               </article>
 
-              <article class="bento-card bento-tone-accent">
+              <article class="bento-card bento-tone-accent" data-reveal style="--reveal-delay: 70ms">
                 <div class="bento-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
@@ -303,7 +308,7 @@
                 <p class="bento-desc">No database, no logs, no profiles. Every chat exists in memory only while the room is open.</p>
               </article>
 
-              <article class="bento-card bento-tone-surface">
+              <article class="bento-card bento-tone-surface" data-reveal style="--reveal-delay: 140ms">
                 <div class="bento-mini-reacts" aria-hidden="true">
                   <span class="mini-pill">❤️ 2</span>
                   <span class="mini-pill">😂 1</span>
@@ -313,7 +318,7 @@
                 <p class="bento-desc">Swipe or hover to quote reply, react with emojis, and see live typing, seen receipts, and Online / Away status.</p>
               </article>
 
-              <article class="bento-card bento-wide bento-tone-raised">
+              <article class="bento-card bento-wide bento-tone-raised" data-reveal style="--reveal-delay: 210ms">
                 <div class="bento-chip-row" aria-hidden="true">
                   <span class="filter-chip">Links blocked</span>
                   <span class="filter-chip">Phone # filtered</span>
@@ -327,7 +332,7 @@
           </section>
 
           <!-- Asymmetric 2-Column FAQ Accordion (matches FAQPage JSON-LD) -->
-          <section class="landing-section faq-section" id="faq" aria-labelledby="faq-heading">
+          <section class="landing-section faq-section" id="faq" data-reveal aria-labelledby="faq-heading">
             <div class="faq-intro">
               <h2 class="section-title" id="faq-heading">Common questions</h2>
               <p class="faq-intro-sub">Short answers on privacy, speed, and how temporary rooms behave on mobile and desktop.</p>
@@ -385,7 +390,7 @@
           </section>
 
           <!-- Clean Statement Closing CTA -->
-          <section class="landing-closing" aria-label="Start chatting">
+          <section class="landing-closing" data-reveal aria-label="Start chatting">
             <div class="closing-copy">
               <h2 class="closing-title">Ready when you are.</h2>
               <p class="closing-sub">Open a clean anonymous chat in seconds. No signup, no clutter.</p>

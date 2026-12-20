@@ -1,13 +1,43 @@
 /**
- * Kotha — Animated Signal Field (Cobalt-style ASCII / Braille Lanes + Gate)
- * Packets travel along converging lanes, cross the vertical gate, and resolve
- * from raw WebSocket frames into clean chat states. 100% theme-colored.
+ * Kotha — Hero-Scoped Cobalt Signal Field + Scroll Reveal Observer
+ * Scoped strictly to #hero-band (never fixed across the whole page).
+ * Reacts smoothly to both mouse pointer and page scroll. 100% theme-colored.
  */
 (function () {
   'use strict';
 
+  const reduceMotion = window.matchMedia
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : { matches: false };
+
+  /* ---------- 1. Smooth Scroll-Reveal for Landing Sections ---------- */
+  function initScrollReveal() {
+    const els = document.querySelectorAll('[data-reveal]');
+    if (!els.length) return;
+    if (reduceMotion.matches || !('IntersectionObserver' in window)) {
+      els.forEach((el) => el.classList.add('is-revealed'));
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-revealed');
+            io.unobserve(entry.target);
+          }
+        }
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -36px 0px' }
+    );
+    els.forEach((el) => io.observe(el));
+  }
+
+  initScrollReveal();
+
+  /* ---------- 2. Hero-Scoped Cobalt ASCII / Braille Field ---------- */
+  const hero = document.getElementById('hero-band');
   const canvas = document.getElementById('ambient-field');
-  if (!canvas || !canvas.getContext) return;
+  if (!hero || !canvas || !canvas.getContext) return;
   const ctx = canvas.getContext('2d');
 
   const CW = 8;
@@ -29,10 +59,6 @@
     { name: 'next', raw: '{"t":"requeue","fast":1}' },
     { name: 'wiped', raw: '{"t":"leave","log":0}' },
   ];
-
-  const reduceMotion = window.matchMedia
-    ? window.matchMedia('(prefers-reduced-motion: reduce)')
-    : { matches: false };
 
   /* Seeded gradient noise for consistent organic wave flow */
   const P = new Uint8Array(512);
@@ -130,21 +156,20 @@
   let lastFrame = 0;
   let rafId = 0;
   let resizeTimer = 0;
+  let heroVisible = true;
   const pointer = { x: -1e4, y: -1e4, tx: -1e4, ty: -1e4, k: 0, tk: 0 };
+  const scroll = { p: 0, tp: 0 };
 
   function loadColors() {
     colors = {
-      paper: tok('--bg-0', '#0C0B0A'),
-      ink: tok('--text-primary', '#F2ECE4'),
       muted: tok('--text-muted', '#91897E'),
       accent: tok('--accent', '#DF8B5A'),
-      g1: tok('--glyph-1', 'rgba(145, 137, 126, 0.14)'),
-      g2: tok('--glyph-2', 'rgba(145, 137, 126, 0.24)'),
-      g3: tok('--glyph-3', 'rgba(223, 139, 90, 0.22)'),
-      g4: tok('--glyph-4', 'rgba(223, 139, 90, 0.36)'),
+      g1: tok('--glyph-1', 'rgba(173, 165, 155, 0.14)'),
+      g2: tok('--glyph-2', 'rgba(173, 165, 155, 0.24)'),
+      g3: tok('--glyph-3', 'rgba(223, 139, 90, 0.24)'),
+      g4: tok('--glyph-4', 'rgba(223, 139, 90, 0.40)'),
     };
-    const tints = [colors.g1, colors.g2, colors.g3, colors.g4, colors.accent];
-    sheet = buildAtlas(tints, dpr);
+    sheet = buildAtlas([colors.g1, colors.g2, colors.g3, colors.g4, colors.accent], dpr);
   }
 
   function makePacket(lane, ev, x) {
@@ -175,13 +200,13 @@
     spawned = 0;
     const span = Math.max(20, cols - gate);
     const plan = [
-      { lane: 0, ev: 0, x: cols * 0.16 },
-      { lane: 0, ev: 4, x: gate + span * 0.42 },
-      { lane: 1, ev: 2, x: gate + span * 0.10 },
+      { lane: 0, ev: 0, x: cols * 0.14 },
+      { lane: 0, ev: 4, x: gate + span * 0.40 },
+      { lane: 1, ev: 2, x: gate + span * 0.08 },
       { lane: 2, ev: 1, x: gate - 16 },
-      { lane: 3, ev: 3, x: gate + span * 0.30 },
+      { lane: 3, ev: 3, x: gate + span * 0.28 },
       { lane: 4, ev: 5, x: gate - 26 },
-      { lane: 4, ev: 6, x: gate + span * 0.48 },
+      { lane: 4, ev: 6, x: gate + span * 0.46 },
     ];
     plan.forEach((p) => {
       if (p.lane < nb) packets.push(makePacket(p.lane, EVENTS[p.ev], p.x));
@@ -191,7 +216,8 @@
 
   function computeCalm() {
     CALM = new Float32Array(cols * rows);
-    const copy = document.querySelector('.hero-copy');
+    const hr = hero.getBoundingClientRect();
+    const copy = hero.querySelector('.hero-copy');
     const cr = copy ? copy.getBoundingClientRect() : null;
     for (let y = 0; y < rows; y++) {
       const py = y * CH + CH / 2;
@@ -199,10 +225,14 @@
         const px = x * CW + CW / 2;
         let m = 0;
         if (cr && cr.width > 0 && cr.height > 0) {
-          const dx = Math.max(cr.left - 24 - px, 0, px - (cr.right + 32));
-          const dy = Math.max(cr.top - 16 - py, 0, py - (cr.bottom + 16));
+          const left = cr.left - hr.left - 24;
+          const right = cr.right - hr.left + 32;
+          const top = cr.top - hr.top - 16;
+          const bottom = cr.bottom - hr.top + 16;
+          const dx = Math.max(left - px, 0, px - right);
+          const dy = Math.max(top - py, 0, py - bottom);
           const d = Math.hypot(dx, dy);
-          m = d <= 0 ? 1 : Math.max(0, 1 - d / 68);
+          m = d <= 0 ? 1 : Math.max(0, 1 - d / 64);
         }
         CALM[y * cols + x] = m * m * (3 - 2 * m);
       }
@@ -210,8 +240,11 @@
   }
 
   function layout() {
-    W = window.innerWidth;
-    H = window.innerHeight;
+    const r = hero.getBoundingClientRect();
+    W = Math.round(r.width);
+    H = Math.round(r.height);
+    if (W === 0 || H === 0) return;
+
     wide = W >= 900;
     dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(W * dpr);
@@ -225,12 +258,12 @@
     loadColors();
     computeCalm();
 
-    gate = Math.round((wide ? W * 0.44 : W * 0.34) / CW);
-    nb = wide ? (H > 760 ? 6 : 5) : 4;
-    const top = wide ? H * 0.12 : H * 0.18;
-    const bottom = wide ? H * 0.88 : H * 0.82;
-    const spacing = (wide ? 4.5 : 3.5) * CH;
-    const mid = H * 0.48;
+    gate = Math.round((wide ? W * 0.48 : W * 0.34) / CW);
+    nb = wide ? 5 : 4;
+    const top = H * 0.14;
+    const bottom = H * 0.86;
+    const spacing = (wide ? 4.2 : 3.2) * CH;
+    const mid = H * 0.5;
 
     yLeft = [];
     yGate = [];
@@ -251,11 +284,22 @@
     draw(clock);
   }
 
+  function updateScrollTarget() {
+    const r = hero.getBoundingClientRect();
+    const total = Math.max(1, r.height);
+    const p = Math.max(0, Math.min(1, -r.top / total));
+    scroll.tp = p;
+  }
+
   function computeBands(t) {
     const k = pointer.k;
     const mx = pointer.x;
     const my = pointer.y;
-    const R = 180;
+    const sp = scroll.p;
+    const R = 175;
+    const phaseShift = sp * 180;
+    const driftY = sp * 34;
+
     for (let i = 0; i < nb; i++) {
       for (let c = 0; c < cols; c++) {
         const px = c * CW + CW / 2;
@@ -264,17 +308,17 @@
         let sg;
         let am;
         if (c < gate) {
-          let s = Math.max(0, Math.min(1, (px - gate * CW * 0.25) / (gate * CW * 0.65)));
+          let s = Math.max(0, Math.min(1, (px - gate * CW * 0.22) / (gate * CW * 0.68)));
           s = s * s * (3 - 2 * s);
-          const wave = noise((px - t * 28) / 250, i * 3.7 + 0.5) * 95 * (1 - s);
-          yc = yLeft[i] + (yGate[i] - yLeft[i]) * s + wave;
-          sg = (1 - s) * (24 + 16 * (0.5 + noise((px - t * 38) / 170, i * 5.1 + 9))) + s * 8;
-          am = Math.min(1, 0.45 + 0.65 * (0.5 + noise((px - t * 44) / 145, i * 7.3 + 3)));
-          am = am * (1 - s * 0.25) + s * 0.25;
+          const wave = noise((px - t * 28 - phaseShift) / 230, i * 3.7 + 0.5 + sp * 0.55) * (88 + sp * 28) * (1 - s);
+          yc = yLeft[i] + (yGate[i] - yLeft[i]) * s + wave + driftY * (1 - s * 0.5);
+          sg = (1 - s) * (22 + 15 * (0.5 + noise((px - t * 38) / 160, i * 5.1 + 9))) + s * 8;
+          am = Math.min(1, 0.45 + 0.65 * (0.5 + noise((px - t * 44 - phaseShift * 0.6) / 140, i * 7.3 + 3)));
+          am = am * (1 - s * 0.22) + s * 0.22;
         } else {
-          yc = yGate[i];
-          sg = 7;
-          am = 0.42 + 0.14 * Math.sin((px - t * 72) / 48 + i);
+          yc = yGate[i] + driftY * 0.32 * Math.sin(i * 0.9 + sp * 2.2);
+          sg = 7 + sp * 3.5;
+          am = 0.42 + 0.14 * Math.sin((px - t * 72 - phaseShift) / 48 + i);
         }
         if (k > 0.01) {
           const dx = px - mx;
@@ -282,7 +326,7 @@
           const d = Math.hypot(dx, dy);
           if (d < R) {
             const f = Math.pow(1 - d / R, 2) * k;
-            yc += (dy >= 0 ? 1 : -1) * f * 38;
+            yc += (dy >= 0 ? 1 : -1) * f * 36;
             am = Math.min(1, am * (1 + f * 0.65));
           }
         }
@@ -299,9 +343,10 @@
   }
 
   function step(dt, now) {
+    const speedBoost = 1 + scroll.p * 0.9;
     for (const p of packets) {
       if (!p.doneAt) {
-        p.x += p.speed * dt;
+        p.x += p.speed * speedBoost * dt;
         if (p.x >= cols + 2) {
           p.doneAt = now;
           p.alpha = 0;
@@ -359,11 +404,9 @@
         if (best < 0.08) continue;
 
         const lvl = Math.min(9, Math.floor(best * 9.5));
-        const right = x >= gate;
-        const gIdx = right ? BR_I[lvl] : RAMP_I[lvl];
+        const gIdx = x >= gate ? BR_I[lvl] : RAMP_I[lvl];
         if (gIdx < 0) continue;
-        const tint = TINT_OF[lvl];
-        putGlyph(gIdx, tint, x, y);
+        putGlyph(gIdx, TINT_OF[lvl], x, y);
       }
     }
 
@@ -404,10 +447,8 @@
           const age = Number.isNaN(crossedAt) ? 0 : now - crossedAt;
           if (age >= 0 && age < 0.22 && ch !== ' ') {
             ch = SCRAMBLE[(col + Math.floor(now * 28)) % SCRAMBLE.length];
-            color = colors.accent;
-          } else {
-            color = colors.accent;
           }
+          color = colors.accent;
         }
         ctx.globalAlpha = col >= gate ? 0.78 : 0.42;
         ctx.fillStyle = color;
@@ -418,7 +459,7 @@
   }
 
   function shouldAnimate() {
-    if (document.hidden || reduceMotion.matches) return false;
+    if (document.hidden || reduceMotion.matches || !heroVisible) return false;
     const landing = document.getElementById('view-landing');
     return Boolean(landing && !landing.hidden && landing.classList.contains('is-active'));
   }
@@ -429,47 +470,72 @@
       return;
     }
     rafId = requestAnimationFrame(tick);
-    if (now - lastFrame < 33) return; // ~30fps smooth Cobalt motion
+    if (now - lastFrame < 33) return;
     const dt = lastFrame ? Math.min(0.08, (now - lastFrame) / 1000) : 0.033;
     lastFrame = now;
     clock += dt;
     pointer.x += (pointer.tx - pointer.x) * 0.14;
     pointer.y += (pointer.ty - pointer.y) * 0.14;
     pointer.k += (pointer.tk - pointer.k) * 0.08;
+    scroll.p += (scroll.tp - scroll.p) * 0.12;
     step(dt, clock);
     draw(clock);
   }
 
   function syncLoop() {
     if (shouldAnimate()) {
-      canvas.classList.remove('is-dimmed');
       if (!rafId) {
         lastFrame = 0;
         rafId = requestAnimationFrame(tick);
       }
-    } else {
-      canvas.classList.add('is-dimmed');
-      if (rafId) {
-        cancelAnimationFrame(rafId);
-        rafId = 0;
-      }
+    } else if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
     }
   }
 
-  window.addEventListener('resize', () => {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(layout, 120);
-  }, { passive: true });
+  hero.addEventListener(
+    'pointermove',
+    (e) => {
+      const hr = hero.getBoundingClientRect();
+      pointer.tx = e.clientX - hr.left;
+      pointer.ty = e.clientY - hr.top;
+      pointer.tk = 1;
+    },
+    { passive: true }
+  );
 
-  window.addEventListener('pointermove', (e) => {
-    pointer.tx = e.clientX;
-    pointer.ty = e.clientY;
-    pointer.tk = 1;
-  }, { passive: true });
+  hero.addEventListener(
+    'pointerleave',
+    () => {
+      pointer.tk = 0;
+    },
+    { passive: true }
+  );
 
-  window.addEventListener('pointerleave', () => {
-    pointer.tk = 0;
-  }, { passive: true });
+  window.addEventListener('scroll', updateScrollTarget, { passive: true });
+  window.addEventListener(
+    'resize',
+    () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        layout();
+        updateScrollTarget();
+      }, 120);
+    },
+    { passive: true }
+  );
+
+  if ('IntersectionObserver' in window) {
+    const heroIo = new IntersectionObserver(
+      (entries) => {
+        heroVisible = Boolean(entries[0] && entries[0].isIntersecting);
+        syncLoop();
+      },
+      { threshold: 0 }
+    );
+    heroIo.observe(hero);
+  }
 
   document.addEventListener('visibilitychange', syncLoop);
 
@@ -481,7 +547,13 @@
 
   const landing = document.getElementById('view-landing');
   if (landing) {
-    const viewObserver = new MutationObserver(syncLoop);
+    const viewObserver = new MutationObserver(() => {
+      if (!landing.hidden && landing.classList.contains('is-active')) {
+        layout();
+        updateScrollTarget();
+      }
+      syncLoop();
+    });
     viewObserver.observe(landing, { attributes: true, attributeFilter: ['class', 'hidden'] });
   }
 
@@ -490,5 +562,6 @@
   }
 
   layout();
+  updateScrollTarget();
   syncLoop();
 })();
