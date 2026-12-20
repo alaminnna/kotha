@@ -111,6 +111,13 @@
   --warn: #E5B254;
   --warn-soft: rgba(229, 178, 84, 0.13);
   --warn-border: rgba(229, 178, 84, 0.30);
+  --live: #22C55E;
+  --live-soft: rgba(34, 197, 94, 0.14);
+  --live-border: rgba(34, 197, 94, 0.34);
+  --glyph-1: rgba(148, 163, 184, 0.13);
+  --glyph-2: rgba(148, 163, 184, 0.24);
+  --glyph-3: rgba(34, 197, 94, 0.34);
+  --glyph-4: rgba(223, 139, 90, 0.32);
   --danger: #E87366;
   --danger-soft: rgba(232, 115, 102, 0.13);
   --danger-border: rgba(232, 115, 102, 0.30);
@@ -167,6 +174,13 @@
   --warn: #8F5B08;
   --warn-soft: rgba(143, 91, 8, 0.10);
   --warn-border: rgba(143, 91, 8, 0.28);
+  --live: #16A34A;
+  --live-soft: rgba(22, 163, 74, 0.11);
+  --live-border: rgba(22, 163, 74, 0.30);
+  --glyph-1: rgba(71, 85, 105, 0.11);
+  --glyph-2: rgba(71, 85, 105, 0.21);
+  --glyph-3: rgba(22, 163, 74, 0.34);
+  --glyph-4: rgba(154, 65, 25, 0.26);
   --danger: #B03025;
   --danger-soft: rgba(176, 48, 37, 0.09);
   --danger-border: rgba(176, 48, 37, 0.26);
@@ -304,6 +318,21 @@ button:disabled {
     var(--bg-0);
 }
 
+.ambient-field {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: var(--z-bg);
+  opacity: 0.92;
+  transition: opacity 320ms ease;
+}
+
+.ambient-field.is-dimmed {
+  opacity: 0.18;
+}
+
 /* ==========================================================================
    App Shell & Persistent Chrome
    ========================================================================== */
@@ -387,17 +416,18 @@ button:disabled {
   align-items: center;
   gap: 7px;
   height: 34px;
-  padding: 0 11px;
+  padding: 0 12px;
   border-radius: var(--radius-pill);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--live-soft);
+  border: 1px solid var(--live-border);
   font-size: var(--text-sm);
-  color: var(--text-secondary);
+  color: var(--live);
+  font-weight: 560;
 }
 
 .online-count {
   color: var(--text-primary);
-  font-weight: 600;
+  font-weight: 680;
   font-variant-numeric: tabular-nums;
 }
 
@@ -405,7 +435,7 @@ button:disabled {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--live);
   flex-shrink: 0;
   position: relative;
 }
@@ -415,7 +445,7 @@ button:disabled {
   position: absolute;
   inset: -4px;
   border-radius: 50%;
-  border: 1.5px solid var(--accent);
+  border: 1.5px solid var(--live);
   opacity: 0;
   animation: pulseRing 2.6s var(--ease-spring) infinite;
 }
@@ -593,18 +623,19 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 13px;
+  padding: 6px 14px;
   border-radius: var(--radius-pill);
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
+  background: var(--live-soft);
+  border: 1px solid var(--live-border);
   font-size: var(--text-sm);
-  color: var(--text-secondary);
+  font-weight: 550;
+  color: var(--live);
   margin-bottom: 22px;
 }
 
 .hero-live-pill strong {
   color: var(--text-primary);
-  font-weight: 650;
+  font-weight: 700;
 }
 
 .hero-title {
@@ -726,7 +757,7 @@ button:disabled {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--live);
   position: relative;
 }
 
@@ -735,7 +766,7 @@ button:disabled {
   position: absolute;
   inset: -4px;
   border-radius: 50%;
-  border: 1.5px solid var(--accent);
+  border: 1.5px solid var(--live);
   opacity: 0;
   animation: pulseRing 2.6s var(--ease-spring) infinite;
 }
@@ -754,9 +785,9 @@ button:disabled {
   text-transform: uppercase;
   padding: 3px 9px;
   border-radius: var(--radius-pill);
-  color: var(--accent);
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
+  color: var(--live);
+  background: var(--live-soft);
+  border: 1px solid var(--live-border);
 }
 
 .preview-stream {
@@ -3395,7 +3426,7 @@ button:disabled {
   .online-pill {
     height: 36px;
     padding: 0 14px;
-    background: var(--surface-glass);
+    background: var(--live-soft);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
   }

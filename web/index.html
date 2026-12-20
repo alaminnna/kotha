@@ -114,11 +114,13 @@
   <link rel="stylesheet" href="./style.css">
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
   <script src="./config.js" defer></script>
+  <script src="./field.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
-  <!-- Soft warm organic vignette backdrop (zero dot grid, zero external assets) -->
+  <!-- Soft warm organic vignette backdrop + Cobalt-style ASCII signal field -->
   <div class="ambient-bg" aria-hidden="true"></div>
+  <canvas id="ambient-field" class="ambient-field" aria-hidden="true"></canvas>
 
   <div class="app-shell" id="app-shell">
     <!-- ==================== PERSISTENT MINIMAL TOP BAR ==================== -->
