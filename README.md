@@ -16,7 +16,8 @@
     <a href="#screenshots"><strong>Screenshots</strong></a> ·
     <a href="#architecture"><strong>Architecture</strong></a> ·
     <a href="#benchmarks"><strong>Benchmarks</strong></a> ·
-    <a href="#local-development"><strong>Local Setup</strong></a>
+    <a href="#local-development"><strong>Local Setup</strong></a> ·
+    <a href="SETUP.md"><strong>Full Setup Guide</strong></a>
   </p>
 </div>
 
