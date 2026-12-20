@@ -922,36 +922,54 @@ button:disabled {
 }
 
 /* ==========================================================================
-   View 1B: Landing Sections (Hallmark Coral/Cobalt-inspired Bento + FAQ + CTA)
+   View 1B: Landing Sections (Hallmark Coral/Cobalt-inspired Editorial Layout)
    ========================================================================== */
 
 .view-landing {
-  align-items: stretch;
+  align-items: center;
   justify-content: flex-start;
-  padding-top: 24px;
-  padding-bottom: 48px;
+  padding: clamp(20px, 4vh, 44px) 20px 64px;
+}
+
+.landing-canvas {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+}
+
+.hero-split {
+  padding: clamp(16px, 4vh, 44px) 0 clamp(20px, 3vh, 32px);
 }
 
 .landing-section {
   width: 100%;
-  margin-top: clamp(44px, 7vw, 76px);
+  margin-top: clamp(48px, 7vw, 80px);
+  padding-top: clamp(32px, 5vw, 52px);
+  border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 24px;
 }
 
 .section-head {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  max-width: 560px;
+  gap: 10px;
+  max-width: 580px;
 }
 
 .section-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
   font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 650;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--accent);
 }
@@ -959,30 +977,31 @@ button:disabled {
 .section-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(1.5rem, 3.4vw, 2.15rem);
-  font-weight: 680;
-  letter-spacing: -0.032em;
-  line-height: 1.15;
+  font-size: clamp(1.6rem, 3.6vw, 2.3rem);
+  font-weight: 700;
+  letter-spacing: -0.036em;
+  line-height: 1.12;
   color: var(--text-primary);
+  text-wrap: balance;
 }
 
 .feature-bento {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
 
 .bento-card {
   grid-column: span 5;
-  padding: 24px 22px;
-  border-radius: 22px;
+  padding: 28px 26px;
+  border-radius: 24px;
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: 0 1px 0 var(--border-highlight) inset;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  transition: transform 220ms var(--ease-spring), border-color 220ms ease, background-color 220ms ease;
+  gap: 12px;
+  transition: transform 240ms var(--ease-spring), border-color 220ms ease, box-shadow 240ms ease;
 }
 
 .bento-card.bento-wide {
@@ -990,36 +1009,38 @@ button:disabled {
 }
 
 .bento-card:hover {
-  transform: translateY(-2px);
+  transform: translateY(-3px);
   border-color: var(--accent-border);
+  box-shadow: var(--shadow-card);
 }
 
 .bento-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 13px;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
   display: grid;
   place-items: center;
   background: var(--accent-soft);
   color: var(--accent);
   border: 1px solid var(--accent-border);
-  margin-bottom: 2px;
+  margin-bottom: 4px;
 }
 
 .bento-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.08rem;
-  font-weight: 660;
-  letter-spacing: -0.02em;
+  font-size: 1.14rem;
+  font-weight: 670;
+  letter-spacing: -0.022em;
   color: var(--text-primary);
 }
 
 .bento-desc {
   margin: 0;
-  font-size: var(--text-sm);
-  line-height: 1.55;
+  font-size: 0.92rem;
+  line-height: 1.6;
   color: var(--text-secondary);
+  max-width: 52ch;
 }
 
 @media (max-width: 720px) {
@@ -1033,7 +1054,7 @@ button:disabled {
 .faq-list {
   display: flex;
   flex-direction: column;
-  border-radius: 22px;
+  border-radius: 24px;
   background: var(--surface);
   border: 1px solid var(--border);
   overflow: hidden;
@@ -1050,13 +1071,14 @@ button:disabled {
 .faq-q {
   list-style: none;
   cursor: pointer;
-  padding: 18px 20px;
+  padding: 20px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  font-size: 0.98rem;
+  font-size: 1rem;
   font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--text-primary);
   transition: background-color 160ms ease, color 160ms ease;
 }
@@ -1086,11 +1108,11 @@ button:disabled {
 
 .faq-a {
   margin: 0;
-  padding: 0 20px 18px;
-  font-size: var(--text-sm);
-  line-height: 1.6;
+  padding: 0 24px 20px;
+  font-size: 0.92rem;
+  line-height: 1.62;
   color: var(--text-secondary);
-  max-width: 68ch;
+  max-width: 66ch;
   animation: faqReveal 220ms var(--ease-spring) both;
 }
 
@@ -1102,32 +1124,36 @@ button:disabled {
 /* Closing Statement CTA Band */
 .landing-closing {
   width: 100%;
-  margin-top: clamp(44px, 7vw, 72px);
-  padding: clamp(32px, 5vw, 48px) 24px;
-  border-radius: 26px;
-  background: var(--surface);
+  margin-top: clamp(48px, 7vw, 80px);
+  padding: clamp(40px, 6vw, 64px) 24px;
+  border-radius: 28px;
+  background:
+    radial-gradient(ellipse 80% 90% at 50% 0%, var(--accent-soft), transparent 72%),
+    var(--surface);
   border: 1px solid var(--accent-border);
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
 }
 
 .closing-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(1.55rem, 3.6vw, 2.25rem);
+  font-size: clamp(1.75rem, 4vw, 2.55rem);
   font-weight: 700;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.038em;
+  line-height: 1.1;
   color: var(--text-primary);
 }
 
 .closing-sub {
-  margin: 0 0 8px;
-  font-size: var(--text-sm);
+  margin: 0 0 10px;
+  font-size: 0.96rem;
+  line-height: 1.5;
   color: var(--text-secondary);
-  max-width: 400px;
+  max-width: 420px;
 }
 
 @media (prefers-reduced-motion: reduce) {

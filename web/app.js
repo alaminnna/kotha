@@ -354,9 +354,67 @@
   /* Cached Turnstile Session (12h default, issued once by Hub) */
   const SESSION_KEY = 'ts_session';
   const RESUME_KEY = 'ts_resume';
+  const CHAT_SNAPSHOT_KEY = 'ts_chat_snapshot';
   const RESUME_MAX_AGE_MS = 60000;
   let turnstileRetryTimer = null;
   let resumeTimeoutId = null;
+
+  function saveChatSnapshot() {
+    try {
+      const items = state.chatBuffer.slice(-150).map((m) => ({
+        id: m.id,
+        sender: m.sender,
+        text: m.text,
+        ts: m.ts,
+        seen: Boolean(m.seen),
+        replyTo: m.replyTo || null,
+      }));
+      window.sessionStorage.setItem(
+        CHAT_SNAPSHOT_KEY,
+        JSON.stringify({ savedAt: Date.now(), items })
+      );
+    } catch {}
+  }
+
+  function clearChatSnapshot() {
+    try {
+      window.sessionStorage.removeItem(CHAT_SNAPSHOT_KEY);
+    } catch {}
+  }
+
+  function restoreChatSnapshot() {
+    try {
+      const raw = window.sessionStorage.getItem(CHAT_SNAPSHOT_KEY);
+      if (!raw) return false;
+      const data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.items) || !data.savedAt) return false;
+      if (Date.now() - Number(data.savedAt) > RESUME_MAX_AGE_MS) {
+        clearChatSnapshot();
+        return false;
+      }
+      state.chatBuffer = [];
+      state.messageMap.clear();
+      state.lastSentMetaNode = null;
+      state.lastSender = null;
+      dom.chatStream.textContent = '';
+      data.items.forEach((m) => {
+        if (!m || typeof m.text !== 'string') return;
+        if (m.sender === 'system') {
+          addSystemMessage(m.text, '', true);
+        } else if (m.sender === 'me' || m.sender === 'stranger') {
+          const rec = addChatMessage(m.sender, m.text, m.id || null, m.replyTo || null, true);
+          if (m.sender === 'me') {
+            setMsgDeliveryState(rec.id, 'sent');
+            if (m.seen) markLastSentAsSeen();
+          }
+        }
+      });
+      scrollStreamToBottom();
+      return data.items.length > 0;
+    } catch {
+      return false;
+    }
+  }
 
   function readResumeStorage() {
     try {
@@ -1142,6 +1200,7 @@
 
   function resetChatMemory() {
     clearOutbox();
+    clearChatSnapshot();
     hideConnPill();
     state.chatBuffer = [];
     state.messageMap.clear();
@@ -1367,17 +1426,18 @@
     bubble.addEventListener('pointercancel', end);
   }
 
-  function addSystemMessage(text, tone = '') {
+  function addSystemMessage(text, tone = '', skipSave = false) {
     const ts = Date.now();
     state.chatBuffer.push({ id: nextMsgId(), sender: 'system', text, ts, seen: false });
     state.lastSender = 'system';
     const row = createEl('div', 'msg-row is-system');
     row.appendChild(createEl('div', tone ? `system-pill is-${tone}` : 'system-pill', text));
     dom.chatStream.appendChild(row);
+    if (!skipSave) saveChatSnapshot();
     scrollStreamToBottom();
   }
 
-  function addChatMessage(sender, text, id = null, replyToId = null) {
+  function addChatMessage(sender, text, id = null, replyToId = null, skipSave = false) {
     const ts = Date.now();
     const msgId = id || nextMsgId();
     const record = { id: msgId, sender, text, ts, seen: false, replyTo: replyToId || null, reactions: new Map() };
@@ -1443,6 +1503,7 @@
     state.messageMap.set(msgId, { row, bubble, reactionsEl, deliveryEl, record });
     attachBubbleGestures(row, bubble, swipeIcon, record);
     dom.chatStream.appendChild(row);
+    if (!skipSave) saveChatSnapshot();
     scrollStreamToBottom();
     return record;
   }
@@ -2021,6 +2082,7 @@
     const savedResume = readResumeStorage();
     if (savedResume) {
       revealView('chat');
+      restoreChatSnapshot();
       state.partnerConnected = true;
       setPartnerHeader('Reconnecting...', 'reconnecting');
       updateComposerState();
