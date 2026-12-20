@@ -229,43 +229,31 @@ impl WorkerState {
         }
     }
 
-    /// Attempts to pair locally via `local_queue` first (saves 80–90% Hub CPU).
-    async fn try_local_match(
+    /// Attempts to pair instantly with an already-waiting local peer under a single lock.
+    /// Returns `None` immediately without enqueuing when `local_queue` is empty.
+    async fn try_pop_local_match(
         &self,
         my_id: u64,
-        my_ip_hash: String,
-        my_tx: mpsc::Sender<Message>,
-        my_room_out: mpsc::Sender<String>,
+        my_ip_hash: &str,
+        my_tx: &mpsc::Sender<Message>,
     ) -> Option<String> {
-        let waiter = {
+        let other = {
             let mut q = self.local_queue.lock().await;
             loop {
                 match q.pop_front() {
                     Some(w) if !w.tx.is_closed() && w.id != my_id => break Some(w),
                     Some(_) => continue,
-                    None => break None,
+                    None => return None,
                 }
             }
-        };
-
-        let Some(other) = waiter else {
-            let mut q = self.local_queue.lock().await;
-            q.push_back(LocalWaiter {
-                id: my_id,
-                ip_hash: my_ip_hash,
-                enqueued_at: Instant::now(),
-                tx: my_tx,
-                room_out: my_room_out,
-            });
-            return None;
-        };
+        }?;
 
         let room_id = gen_local_room_id();
         self.rooms.insert(
             room_id.clone(),
             Room {
                 a: Some(PeerSlot::new(other.id, other.ip_hash.clone(), other.tx.clone())),
-                b: Some(PeerSlot::new(my_id, my_ip_hash.clone(), my_tx.clone())),
+                b: Some(PeerSlot::new(my_id, my_ip_hash.to_string(), my_tx.clone())),
                 paired: true,
                 created_at: Instant::now(),
             },
@@ -273,10 +261,29 @@ impl WorkerState {
 
         let _ = other.room_out.try_send(room_id.clone());
         self.send_resume_token(&room_id, &other.ip_hash, &other.tx);
-        self.send_resume_token(&room_id, &my_ip_hash, &my_tx);
+        self.send_resume_token(&room_id, my_ip_hash, my_tx);
         let _ = other.tx.try_send(Message::Text(MSG_PARTNER_JOINED.to_string()));
         let _ = my_tx.try_send(Message::Text(MSG_PARTNER_JOINED.to_string()));
         Some(room_id)
+    }
+}
+
+/// Fast zero-serde ACK serializer for safe ASCII message IDs.
+fn format_ack_json(id: &str) -> Option<String> {
+    if id.is_empty() {
+        return None;
+    }
+    if id
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        let mut s = String::with_capacity(19 + id.len());
+        s.push_str(r#"{"t":"ack","id":""#);
+        s.push_str(id);
+        s.push_str(r#""}"#);
+        Some(s)
+    } else {
+        serde_json::to_string(&WorkerToClient::Ack { id }).ok()
     }
 }
 
@@ -428,7 +435,6 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<WorkerState>, ip_has
 
     let (mut ws_tx, mut ws_rx) = socket.split();
     let (tx, mut rx) = mpsc::channel::<Message>(CHANNEL_BOUND);
-    let (room_assign_tx, mut room_assign_rx) = mpsc::channel::<String>(4);
 
     let writer = tokio::spawn(async move {
         while let Some(msg) = rx.recv().await {
@@ -443,14 +449,10 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<WorkerState>, ip_has
     let mut rate = ConnRateLimiter::default();
 
     loop {
-        tokio::select! {
-            Some(assigned_room) = room_assign_rx.recv() => {
-                current_room = Some(assigned_room);
-            }
-            next_frame = tokio::time::timeout(IDLE_TIMEOUT, ws_rx.next()) => {
-                let Ok(Some(Ok(msg))) = next_frame else {
-                    break;
-                };
+        let next_frame = tokio::time::timeout(IDLE_TIMEOUT, ws_rx.next()).await;
+        let Ok(Some(Ok(msg))) = next_frame else {
+            break;
+        };
                 let Message::Text(raw) = msg else {
                     if matches!(msg, Message::Close(_)) {
                         break;
@@ -631,11 +633,9 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<WorkerState>, ip_has
                             }
                         }
 
-                        // Always ACK immediately so sender transitions Sending -> Sent
-                        if !id.is_empty() {
-                            if let Ok(ack_json) = serde_json::to_string(&WorkerToClient::Ack { id: &id }) {
-                                let _ = tx.try_send(Message::Text(ack_json));
-                            }
+                        // Fast zero-serde ACK so sender transitions Sending -> Sent immediately
+                        if let Some(ack_json) = format_ack_json(&id) {
+                            let _ = tx.try_send(Message::Text(ack_json));
                         }
 
                         // Zero-copy raw JSON frame forward (deduplicated on retry ID)
@@ -668,19 +668,10 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<WorkerState>, ip_has
                         if let Some(prev) = current_room.take() {
                             state.leave_room(&prev, my_id);
                         }
-                        if let Some(new_room) = state
-                            .try_local_match(my_id, ip_hash.clone(), tx.clone(), room_assign_tx.clone())
-                            .await
-                        {
+                        if let Some(new_room) = state.try_pop_local_match(my_id, &ip_hash, &tx).await {
                             current_room = Some(new_room);
                         } else {
-                            // No instant local partner — immediately requeue to Hub so we match
-                            // any waiting user across all Workers with zero 2–3s stall.
-                            let mut q = state.local_queue.lock().await;
-                            if let Some(pos) = q.iter().position(|w| w.id == my_id) {
-                                q.remove(pos);
-                            }
-                            drop(q);
+                            // No instant local partner — immediately requeue to Hub under zero extra lock churn.
                             state.send_requeue(&ip_hash, &tx);
                         }
                     }
@@ -697,8 +688,6 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<WorkerState>, ip_has
                         // Zero-log privacy: accept report without persisting content
                     }
                 }
-            }
-        }
     }
 
     // Cleanup: explicit leave destroys room immediately; unexpected drop starts 12s grace window
