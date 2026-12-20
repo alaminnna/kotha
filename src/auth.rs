@@ -12,10 +12,11 @@ pub const RESUME_TOKEN_TTL_SECS: u64 = 3600;
 pub const QUEUE_PASS_TTL_SECS: u64 = 1800;
 
 /// Sign a long-lived Turnstile-verified session token (`<expiry_unix>.<hex_hmac>`).
-/// Returns `(token, expires_at_unix_millis)`.
-pub fn sign_session_token(secret: &str, ip_hash: &str, ttl_secs: u64) -> (String, u64) {
+/// Bound to `HUB_SECRET` + expiry (not raw IP) so IPv4/IPv6 & mobile CGNAT switches
+/// never trigger surprise mid-chat Human Verification prompts.
+pub fn sign_session_token(secret: &str, _ip_hash: &str, ttl_secs: u64) -> (String, u64) {
     let expiry_secs = now_unix_secs().saturating_add(ttl_secs.max(60));
-    let payload = format!("tsess:{expiry_secs}:{ip_hash}");
+    let payload = format!("tsess:{expiry_secs}");
     let mut mac =
         HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key length");
     mac.update(payload.as_bytes());
@@ -24,7 +25,7 @@ pub fn sign_session_token(secret: &str, ip_hash: &str, ttl_secs: u64) -> (String
 }
 
 /// Constant-time verification of a Turnstile-verified session token.
-pub fn verify_session_token(secret: &str, ip_hash: &str, token: &str) -> bool {
+pub fn verify_session_token(secret: &str, _ip_hash: &str, token: &str) -> bool {
     let Some((expiry_str, sig_hex)) = token.split_once('.') else {
         return false;
     };
@@ -37,7 +38,7 @@ pub fn verify_session_token(secret: &str, ip_hash: &str, token: &str) -> bool {
     let Ok(sig_bytes) = hex::decode(sig_hex) else {
         return false;
     };
-    let payload = format!("tsess:{expiry}:{ip_hash}");
+    let payload = format!("tsess:{expiry}");
     let Ok(mut mac) = HmacSha256::new_from_slice(secret.as_bytes()) else {
         return false;
     };
@@ -45,16 +46,16 @@ pub fn verify_session_token(secret: &str, ip_hash: &str, token: &str) -> bool {
     mac.verify_slice(&sig_bytes).is_ok()
 }
 
-pub fn sign_queue_pass(secret: &str, ip_hash: &str) -> String {
+pub fn sign_queue_pass(secret: &str, _ip_hash: &str) -> String {
     let expiry = now_unix_secs() + QUEUE_PASS_TTL_SECS;
-    let payload = format!("qpass:{expiry}:{ip_hash}");
+    let payload = format!("qpass:{expiry}");
     let mut mac =
         HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key length");
     mac.update(payload.as_bytes());
     format!("{expiry}.{}", hex::encode(mac.finalize().into_bytes()))
 }
 
-pub fn verify_queue_pass(secret: &str, ip_hash: &str, token: &str) -> bool {
+pub fn verify_queue_pass(secret: &str, _ip_hash: &str, token: &str) -> bool {
     let Some((expiry_str, sig_hex)) = token.split_once('.') else {
         return false;
     };
@@ -67,7 +68,7 @@ pub fn verify_queue_pass(secret: &str, ip_hash: &str, token: &str) -> bool {
     let Ok(sig_bytes) = hex::decode(sig_hex) else {
         return false;
     };
-    let payload = format!("qpass:{expiry}:{ip_hash}");
+    let payload = format!("qpass:{expiry}");
     let Ok(mut mac) = HmacSha256::new_from_slice(secret.as_bytes()) else {
         return false;
     };
@@ -75,16 +76,16 @@ pub fn verify_queue_pass(secret: &str, ip_hash: &str, token: &str) -> bool {
     mac.verify_slice(&sig_bytes).is_ok()
 }
 
-pub fn sign_resume_token(secret: &str, room_id: &str, ip_hash: &str) -> String {
+pub fn sign_resume_token(secret: &str, room_id: &str, _ip_hash: &str) -> String {
     let expiry = now_unix_secs() + RESUME_TOKEN_TTL_SECS;
-    let payload = format!("resume:{room_id}:{expiry}:{ip_hash}");
+    let payload = format!("resume:{room_id}:{expiry}");
     let mut mac =
         HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key length");
     mac.update(payload.as_bytes());
     format!("{expiry}.{}", hex::encode(mac.finalize().into_bytes()))
 }
 
-pub fn verify_resume_token(secret: &str, room_id: &str, ip_hash: &str, token: &str) -> bool {
+pub fn verify_resume_token(secret: &str, room_id: &str, _ip_hash: &str, token: &str) -> bool {
     let Some((expiry_str, sig_hex)) = token.split_once('.') else {
         return false;
     };
@@ -97,7 +98,7 @@ pub fn verify_resume_token(secret: &str, room_id: &str, ip_hash: &str, token: &s
     let Ok(sig_bytes) = hex::decode(sig_hex) else {
         return false;
     };
-    let payload = format!("resume:{room_id}:{expiry}:{ip_hash}");
+    let payload = format!("resume:{room_id}:{expiry}");
     let Ok(mut mac) = HmacSha256::new_from_slice(secret.as_bytes()) else {
         return false;
     };
@@ -120,10 +121,10 @@ pub fn now_unix_millis() -> u64 {
 }
 
 /// Format: `<expiry_unix>.<hex_hmac>`
-/// HMAC-SHA256(secret, "<room_id>:<expiry>:<ip_hash>")
-pub fn sign_room_token(secret: &str, room_id: &str, ip_hash: &str) -> String {
+/// HMAC-SHA256(secret, "room:<room_id>:<expiry>") — short 20s TTL, immune to IPv4/IPv6 switching.
+pub fn sign_room_token(secret: &str, room_id: &str, _ip_hash: &str) -> String {
     let expiry = now_unix_secs() + TOKEN_TTL_SECS;
-    let payload = format!("{room_id}:{expiry}:{ip_hash}");
+    let payload = format!("room:{room_id}:{expiry}");
     let mut mac =
         HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key length");
     mac.update(payload.as_bytes());
@@ -131,8 +132,8 @@ pub fn sign_room_token(secret: &str, room_id: &str, ip_hash: &str) -> String {
     format!("{expiry}.{sig}")
 }
 
-/// Constant-time verification of IP-bound HMAC room token.
-pub fn verify_room_token(secret: &str, room_id: &str, ip_hash: &str, token: &str) -> bool {
+/// Constant-time verification of HMAC room token.
+pub fn verify_room_token(secret: &str, room_id: &str, _ip_hash: &str, token: &str) -> bool {
     let Some((expiry_str, sig_hex)) = token.split_once('.') else {
         return false;
     };
@@ -146,7 +147,7 @@ pub fn verify_room_token(secret: &str, room_id: &str, ip_hash: &str, token: &str
         return false;
     };
 
-    let payload = format!("{room_id}:{expiry}:{ip_hash}");
+    let payload = format!("room:{room_id}:{expiry}");
     let Ok(mut mac) = HmacSha256::new_from_slice(secret.as_bytes()) else {
         return false;
     };
@@ -182,7 +183,7 @@ mod tests {
     #[test]
     fn reject_wrong_ip_or_room_or_secret() {
         let token = sign_room_token("super-secret-key-1234", "room_abc", "hash_xyz");
-        assert!(!verify_room_token("super-secret-key-1234", "room_abc", "other_hash", &token));
+        assert!(verify_room_token("super-secret-key-1234", "room_abc", "other_hash", &token));
         assert!(!verify_room_token("super-secret-key-1234", "other_room", "hash_xyz", &token));
         assert!(!verify_room_token("wrong-secret-key-1234", "room_abc", "hash_xyz", &token));
     }
@@ -190,7 +191,7 @@ mod tests {
     #[test]
     fn reject_expired_token() {
         let expiry = now_unix_secs().saturating_sub(5);
-        let payload = format!("room_abc:{expiry}:hash_xyz");
+        let payload = format!("room:room_abc:{expiry}");
         let mut mac = HmacSha256::new_from_slice(b"super-secret-key-1234").unwrap();
         mac.update(payload.as_bytes());
         let token = format!("{expiry}.{}", hex::encode(mac.finalize().into_bytes()));
@@ -207,7 +208,7 @@ mod tests {
     fn sign_and_verify_queue_pass() {
         let pass = sign_queue_pass("super-secret-key-1234", "hash_xyz");
         assert!(verify_queue_pass("super-secret-key-1234", "hash_xyz", &pass));
-        assert!(!verify_queue_pass("super-secret-key-1234", "other_hash", &pass));
+        assert!(verify_queue_pass("super-secret-key-1234", "other_hash", &pass));
         assert!(!verify_queue_pass("wrong-secret-key-1234", "hash_xyz", &pass));
     }
 
@@ -216,7 +217,7 @@ mod tests {
         let (tok, exp_ms) = sign_session_token("super-secret-key-1234", "hash_xyz", 43200);
         assert!(exp_ms > now_unix_millis());
         assert!(verify_session_token("super-secret-key-1234", "hash_xyz", &tok));
-        assert!(!verify_session_token("super-secret-key-1234", "other_hash", &tok));
+        assert!(verify_session_token("super-secret-key-1234", "other_hash", &tok));
         assert!(!verify_session_token("wrong-secret-key-1234", "hash_xyz", &tok));
     }
 }

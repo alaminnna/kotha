@@ -436,27 +436,33 @@
     return expirySecs > Math.floor(Date.now() / 1000) + 30;
   }
 
+  let memSession = null;
+
   function getValidTurnstileSession() {
-    const sess = readStorage(SESSION_KEY, null);
+    const sess = memSession || readStorage(SESSION_KEY, null);
     if (!sess) return null;
     const token = typeof sess === 'string' ? sess : sess.token;
     const expiresAt = typeof sess === 'string'
       ? normalizeExpiryMs(0, token)
       : normalizeExpiryMs(sess.expiresAt, token);
     if (!isSessionTokenValid(token) || Date.now() + 30000 >= expiresAt) {
+      memSession = null;
       removeStorage(SESSION_KEY);
       return null;
     }
-    return { token, expiresAt };
+    memSession = { token, expiresAt };
+    return memSession;
   }
 
   function saveTurnstileSession(token, expiresAt) {
     const normMs = normalizeExpiryMs(expiresAt, token);
     if (!isSessionTokenValid(token) || normMs <= Date.now() + 30000) return;
-    writeStorage(SESSION_KEY, { token, expiresAt: normMs });
+    memSession = { token, expiresAt: normMs };
+    writeStorage(SESSION_KEY, memSession);
   }
 
   function clearTurnstileSession() {
+    memSession = null;
     removeStorage(SESSION_KEY);
   }
 
@@ -664,10 +670,13 @@
           attempts += 1;
           reconnectTimer = setTimeout(() => {
             const sess = getValidTurnstileSession();
-            const retryPayload = sess || state.queuePass
-              ? { t: 'join', turnstile: '', session: sess ? sess.token : '', pass: state.queuePass || '' }
-              : lastJoinPayload;
-            connectHub(retryPayload);
+            if (sess || state.queuePass) {
+              connectHub({ t: 'join', turnstile: '', session: sess ? sess.token : '', pass: state.queuePass || '' });
+            } else {
+              // Never replay a spent single-use Turnstile token on reconnect
+              stopQueueFeedback();
+              switchView('rules');
+            }
           }, delay);
         } else {
           soundEngine.error();

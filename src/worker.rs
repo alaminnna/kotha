@@ -495,6 +495,7 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<WorkerState>, ip_has
                     ClientToWorker::Enter { room, token } => {
                         if !verify_room_token(&state.config.hub_secret, &room, &ip_hash, &token) {
                             let _ = tx.try_send(Message::Text(MSG_ERR_INVALID_TOKEN.to_string()));
+                            tokio::time::sleep(Duration::from_millis(80)).await;
                             break;
                         }
 
@@ -551,7 +552,7 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<WorkerState>, ip_has
                             if entry
                                 .a
                                 .as_ref()
-                                .map(|p| p.ip_hash == ip_hash && p.disconnected_at.is_some())
+                                .map(|p| p.disconnected_at.is_some())
                                 .unwrap_or(false)
                             {
                                 if let Some(ref mut a) = entry.a {
@@ -568,7 +569,7 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<WorkerState>, ip_has
                             } else if entry
                                 .b
                                 .as_ref()
-                                .map(|p| p.ip_hash == ip_hash && p.disconnected_at.is_some())
+                                .map(|p| p.disconnected_at.is_some())
                                 .unwrap_or(false)
                             {
                                 if let Some(ref mut b) = entry.b {
