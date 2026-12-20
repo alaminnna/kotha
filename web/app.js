@@ -880,8 +880,8 @@
           revealView('landing');
           break;
         }
-        setPartnerHeader('Stranger disconnected', 'left');
-        addSystemMessage('Stranger has disconnected. Tap Next to meet someone new.', 'warning');
+        setPartnerHeader('Disconnected', 'left');
+        renderDisconnectedState();
         soundEngine.warning();
         haptics.trigger('warning');
         updateComposerState();
@@ -1129,7 +1129,58 @@
     state.lastSender = null;
     clearReply(false);
     closeReactionPicker();
+    dom.chatStream.classList.remove('is-empty-disconnect');
+    if (dom.chatComposer) dom.chatComposer.classList.remove('is-hidden-disconnect');
     dom.chatStream.textContent = '';
+  }
+
+  function renderDisconnectedState() {
+    const hasMessages = state.chatBuffer.some((m) => m.sender === 'me' || m.sender === 'stranger');
+    if (!hasMessages) {
+      dom.chatStream.textContent = '';
+      dom.chatStream.classList.add('is-empty-disconnect');
+      if (dom.chatComposer) dom.chatComposer.classList.add('is-hidden-disconnect');
+
+      const card = createEl('div', 'disconnect-card');
+      const iconWrap = createEl('div', 'disconnect-icon');
+      iconWrap.setAttribute('aria-hidden', 'true');
+      iconWrap.appendChild(makeSvgIcon([
+        ['path', { d: 'M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z' }],
+        ['path', { d: 'M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1' }],
+      ], 26));
+
+      const title = createEl('h3', 'disconnect-title', 'Stranger left the chat');
+      const sub = createEl('p', 'disconnect-sub', 'No trace left behind. Ready to meet someone new?');
+
+      const cta = createEl('button', 'btn btn-primary disconnect-cta');
+      cta.type = 'button';
+      cta.appendChild(createEl('span', '', 'Find someone new'));
+      cta.appendChild(makeSvgIcon([
+        ['line', { x1: 5, y1: 12, x2: 19, y2: 12 }],
+        ['polyline', { points: '12 5 19 12 12 19' }],
+      ], 16));
+      cta.addEventListener('click', handleNextClick);
+
+      const back = createEl('button', 'disconnect-back', 'Back to home');
+      back.type = 'button';
+      back.addEventListener('click', () => { endChatToLanding(); });
+
+      card.append(iconWrap, title, sub, cta, back);
+      dom.chatStream.appendChild(card);
+      return;
+    }
+
+    // Conversation had messages — keep history readable and append clean inline divider
+    const row = createEl('div', 'msg-row is-system disconnect-inline-row');
+    const card = createEl('div', 'disconnect-inline-card');
+    const label = createEl('span', 'disconnect-inline-text', 'Conversation ended · Stranger disconnected');
+    const btn = createEl('button', 'disconnect-inline-btn', 'Find next stranger');
+    btn.type = 'button';
+    btn.addEventListener('click', handleNextClick);
+    card.append(label, btn);
+    row.appendChild(card);
+    dom.chatStream.appendChild(row);
+    scrollStreamToBottom();
   }
 
   function makeSvgIcon(paths, size = 14) {
