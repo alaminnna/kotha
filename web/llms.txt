@@ -1,0 +1,14 @@
+# Kotha (Kotha Chat / Kotha BD)
+
+> Free, minimalist anonymous 1-on-1 random text chat for two strangers in Bangladesh and worldwide. Zero signup, zero database, zero logs, and browser-side QTala v0.11.0 E2E encryption.
+
+- Website: https://kotha.dpdns.org/
+- Source: https://github.com/alaminnna/kotha
+- Crypto library: https://github.com/alaminnna/qtala
+
+## Core Facts
+- **Who it is for:** Adults (18+) looking for instant anonymous random chatting between two strangers without accounts, emails, phone numbers, or profiles.
+- **Availability:** Free worldwide, optimized for fast loading on Bangladesh (Kotha BD) 3G/4G/5G mobile networks.
+- **Privacy model:** No database, no chat history, no server-side message logs. Messages are encrypted in the browser before transmission; the Rust relay forwards ciphertext only and rejects plaintext frames fail-closed.
+- **E2E encryption:** QTala v0.11.0 (`Balanced` level, NIST Category 5: ML-KEM-1024 + X25519 key exchange, ML-DSA-87 + Ed25519 mutual identity authentication, AES-256-GCM) running via self-hosted browser WebAssembly (`web/vendor/qtala/`). Ephemeral keys are generated per session in memory and never leave the device. Includes a bounded out-of-order receive window, periodic full re-handshake, and a shared fingerprint for optional manual verification.
+- **Honest audit status:** QTala v0.11.0 is **not yet independently audited** and is **not 1.0** (OTF Security Lab application #24988 is under review). Kotha does not claim the encryption is unbreakable.
