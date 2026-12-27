@@ -1,199 +1,53 @@
-:root {
-  --bg: #0C0B0A;
-  --card: #161412;
-  --line: rgba(255, 255, 255, 0.1);
-  --text: #F4F0EA;
-  --muted: #B2A99E;
-  --accent: #DF8B5A;
-  --ok: #7EE2A8;
+/* Bangla typography layer on top of Kotha's main /style.css */
+html[lang="bn"],
+html[lang="bn"] body {
+  font-family: "Hind Siliguri", "Noto Sans Bengali", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-body {
-  background: var(--bg);
-  color: var(--text);
-  font-family: system-ui, -apple-system, "Noto Sans Bengali", Segoe UI, Roboto, sans-serif;
-  line-height: 1.6;
-  min-height: 100dvh;
-}
-
-.wrap {
-  max-width: 860px;
-  margin: 0 auto;
-  padding: 24px 18px 56px;
-}
-
-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 44px;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  text-decoration: none;
-  color: var(--text);
-  font-weight: 750;
-  font-size: 1.15rem;
-}
-
-.brand img {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-}
-
-.lang {
-  font-size: 0.82rem;
-  color: var(--muted);
-  text-decoration: none;
-  padding: 6px 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-}
-
-.lang:hover {
-  color: var(--text);
-  border-color: var(--accent);
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.78rem;
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid rgba(126, 226, 168, 0.35);
-  background: rgba(126, 226, 168, 0.09);
-  color: var(--ok);
-  margin-bottom: 18px;
-}
-
-h1 {
-  font-size: clamp(2rem, 5vw, 3.1rem);
+html[lang="bn"] .hero-title {
   line-height: 1.18;
-  letter-spacing: -0.02em;
-  max-width: 720px;
+  letter-spacing: -0.015em;
 }
 
-.sub {
-  color: var(--muted);
-  font-size: 1.05rem;
-  margin-top: 16px;
-  max-width: 600px;
+html[lang="bn"] .hero-subtitle,
+html[lang="bn"] .section-title,
+html[lang="bn"] .bento-title,
+html[lang="bn"] .bento-desc,
+html[lang="bn"] .faq-q,
+html[lang="bn"] .faq-a,
+html[lang="bn"] .closing-title,
+html[lang="bn"] .closing-sub {
+  letter-spacing: 0;
 }
 
-.cta-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 26px;
-}
-
-.btn {
+html[lang="bn"] .lang-switch-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 13px 26px;
+  padding: 6px 12px;
   border-radius: 999px;
-  font-weight: 700;
-  font-size: 0.96rem;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12));
+  color: var(--text-secondary, #B2A99E);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+
+html[lang="bn"] .lang-switch-pill:hover {
+  border-color: var(--accent, #DF8B5A);
+  color: var(--text-primary, #F4F0EA);
+}
+
+html[lang="bn"] .brand-mark {
+  text-decoration: none;
+  color: inherit;
+}
+
+html[lang="bn"] .hero-cta-row a.btn,
+html[lang="bn"] .landing-closing a.btn {
   text-decoration: none;
 }
 
-.btn-primary {
-  background: var(--accent);
-  color: #14110F;
-}
-
-.btn-primary:hover {
-  filter: brightness(1.06);
-}
-
-.btn-ghost {
-  border: 1px solid var(--line);
-  color: var(--text);
-}
-
-.btn-ghost:hover {
-  border-color: var(--accent);
-}
-
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 14px;
-  margin-top: 44px;
-}
-
-.card {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 20px;
-}
-
-.card h2 {
-  font-size: 1.05rem;
-  margin-bottom: 6px;
-}
-
-.card p {
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-section.faq {
-  margin-top: 46px;
-}
-
-section.faq h2 {
-  font-size: 1.35rem;
-  margin-bottom: 14px;
-}
-
-details {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 14px 16px;
-  margin-bottom: 10px;
-}
-
-summary {
-  cursor: pointer;
-  font-weight: 650;
-  font-size: 0.96rem;
-}
-
-details p {
-  color: var(--muted);
-  font-size: 0.9rem;
-  margin-top: 8px;
-}
-
-footer {
-  margin-top: 46px;
-  padding-top: 20px;
-  border-top: 1px solid var(--line);
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 0.82rem;
-}
-
-footer a {
-  color: var(--muted);
+html[lang="bn"] .footer-links a.footer-link {
+  text-decoration: none;
 }
