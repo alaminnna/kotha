@@ -7,17 +7,20 @@
   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://hub.kotha.dpdns.org wss://hub.kotha.dpdns.org wss://*.kotha.dpdns.org https://challenges.cloudflare.com https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
   Cache-Control: public, max-age=0, must-revalidate
 
-/index.html
-  Cache-Control: public, max-age=0, must-revalidate
-
 /config.js
   Cache-Control: public, max-age=60, must-revalidate
 
+/e2e.js
+  Cache-Control: public, max-age=0, must-revalidate
+
 /style.css
-  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+  Cache-Control: public, max-age=0, must-revalidate
 
 /app.js
-  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+  Cache-Control: public, max-age=0, must-revalidate
+
+/vendor/qtala/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
 /robots.txt
   Cache-Control: public, max-age=86400
