@@ -453,9 +453,14 @@
     } catch {}
   }
 
+  const IS_BN = document.documentElement.lang === 'bn' || window.location.pathname.startsWith('/bn');
+  const BASE_ROUTE = IS_BN ? '/bn/' : '/';
+  const CHAT_ROUTE = IS_BN ? '/bn/chat' : '/chat';
+  const t = (en, bn) => (IS_BN ? bn : en);
+
   function syncRoute(viewName, push = false) {
     try {
-      const target = viewName === 'chat' ? '/chat' : '/';
+      const target = viewName === 'chat' ? CHAT_ROUTE : BASE_ROUTE;
       if (dom.metaRobots) {
         dom.metaRobots.setAttribute(
           'content',
@@ -906,17 +911,17 @@
         state.partnerConnected = true;
         state.e2eReady = false;
         setTypingIndicator(false);
-        setPartnerHeader('Securing chat...', 'reconnecting');
+        setPartnerHeader(t('Securing chat...', 'চ্যাট নিরাপদ করা হচ্ছে...'), 'reconnecting');
         updateE2eBadge('handshaking');
         soundEngine.match();
         haptics.trigger('match');
         revealView('chat');
-        addSystemMessage('Matched — establishing QTala E2E encrypted session...');
+        addSystemMessage(t('Matched — establishing QTala E2E encrypted session...', 'ম্যাচ হয়েছে — QTala E2E এনক্রিপ্টেড সেশন চালু হচ্ছে...'));
         updateComposerState();
 
         const role = evt.role === 'initiator' ? 'initiator' : 'responder';
         if (!window.KOTHA_E2E) {
-          handleE2eFailure('QTala WASM E2E module failed to load. Plaintext sending is disabled.');
+          handleE2eFailure(t('QTala WASM E2E module failed to load. Plaintext sending is disabled.', 'QTala WASM E2E লোড হয়নি। প্লেইনটেক্সট পাঠানো বন্ধ রাখা হয়েছে।'));
           break;
         }
         window.KOTHA_E2E.startSession(
@@ -927,14 +932,14 @@
             updateE2eBadge(info.status, info);
             if (info.status === 'ready' && !state.e2eReady) {
               state.e2eReady = true;
-              setPartnerHeader('Chatting with a stranger', 'connected');
-              addSystemMessage('QTala E2E active (Balanced · Cat 5). Tap the lock badge to verify fingerprint.');
+              setPartnerHeader(t('Chatting with a stranger', 'অজানা মানুষের সাথে চ্যাট'), 'connected');
+              addSystemMessage(t('QTala E2E active (Balanced · Cat 5). Tap the lock badge to verify fingerprint.', 'QTala E2E চালু (Balanced · Cat 5)। ফিঙ্গারপ্রিন্ট যাচাই করতে লক ব্যাজে ট্যাপ করুন।'));
               updateComposerState();
               dom.messageInput.focus({ preventScroll: true });
             } else if (info.status === 'reauth') {
-              showConnPill('Refreshing E2E keys...');
+              showConnPill(t('Refreshing E2E keys...', 'E2E কী রিফ্রেশ হচ্ছে...'));
             } else if (info.status === 'ready' && state.e2eReady) {
-              showConnPill(`Keys refreshed · epoch ${info.epoch}`, true);
+              showConnPill(t(`Keys refreshed · epoch ${info.epoch}`, `কী রিফ্রেশ হয়েছে · ইপক ${info.epoch}`), true);
             }
           },
           (reason) => handleE2eFailure(reason),
@@ -1089,19 +1094,21 @@
       dom.chatRegionBadge.className = `chat-region-pill is-${mode}`;
       dom.chatRegionBadge.textContent =
         mode === 'connected'
-          ? 'Online'
+          ? t('Online', 'অনলাইন')
           : mode === 'away'
-            ? 'Away'
+            ? t('Away', 'বাইরে')
             : mode === 'reconnecting'
-              ? 'Reconnecting'
-              : 'Offline';
+              ? t('Reconnecting', 'পুনরায় যুক্ত হচ্ছে')
+              : t('Offline', 'অফলাইন');
     }
   }
 
   function setTypingIndicator(active) {
     dom.typingIndicator.hidden = !active;
     if (state.partnerConnected) {
-      dom.chatStatusTitle.textContent = active ? 'Stranger is typing...' : 'Chatting with a stranger';
+      dom.chatStatusTitle.textContent = active
+        ? t('Stranger is typing...', 'অজানা ব্যক্তি লিখছেন...')
+        : t('Chatting with a stranger', 'অজানা মানুষের সাথে চ্যাট');
     }
   }
 
@@ -1146,12 +1153,19 @@
 
   /* Live Landing Preview */
   const heroPreview = (function () {
-    const SCRIPT = [
-      { role: 'system', text: 'Connected with a stranger' },
-      { role: 'stranger', text: 'Hey! Late night over here too?' },
-      { role: 'me', text: 'Yeah, just unwinding with some music.' },
-      { role: 'stranger', text: 'Same. Any good album you recommend?' },
-    ];
+    const SCRIPT = IS_BN
+      ? [
+          { role: 'system', text: 'একজন অজানা মানুষের সাথে কানেক্ট হয়েছে' },
+          { role: 'stranger', text: 'হ্যালো! এদিকেও কি রাত জেগে আছেন?' },
+          { role: 'me', text: 'হ্যাঁ, গান শুনছিলাম আর একটু আড্ডা দিচ্ছিলাম।' },
+          { role: 'stranger', text: 'দারুণ! কোনো ভালো গান সাজেস্ট করবেন?' },
+        ]
+      : [
+          { role: 'system', text: 'Connected with a stranger' },
+          { role: 'stranger', text: 'Hey! Late night over here too?' },
+          { role: 'me', text: 'Yeah, just unwinding with some music.' },
+          { role: 'stranger', text: 'Same. Any good album you recommend?' },
+        ];
     let timerId = null;
     let step = 0;
 
@@ -1600,14 +1614,14 @@
       dom.chatComposer.classList.toggle('is-disconnected', !state.partnerConnected);
     }
     if (!state.nextConfirmArmed && dom.nextBtnLabel) {
-      dom.nextBtnLabel.textContent = state.partnerConnected ? 'Next' : 'Find someone new';
+      dom.nextBtnLabel.textContent = state.partnerConnected ? t('Next', 'পরের জন') : t('Find someone new', 'নতুন কাউকে খুঁজুন');
     }
     if (canSend) {
-      dom.messageInput.placeholder = 'Type an encrypted message...';
+      dom.messageInput.placeholder = t('Type an encrypted message...', 'এনক্রিপ্টেড মেসেজ লিখুন...');
     } else if (state.partnerConnected && state.e2eStatus === 'error') {
-      dom.messageInput.placeholder = 'E2E unavailable — sending disabled';
+      dom.messageInput.placeholder = t('E2E unavailable — sending disabled', 'E2E বন্ধ — মেসেজ পাঠানো যাবে না');
     } else if (state.partnerConnected) {
-      dom.messageInput.placeholder = 'Securing connection (QTala E2E)...';
+      dom.messageInput.placeholder = t('Securing connection (QTala E2E)...', 'সংযোগ নিরাপদ হচ্ছে (QTala E2E)...');
     }
   }
 
@@ -1957,13 +1971,13 @@
       if (dom.e2eBadgeLabel) dom.e2eBadgeLabel.textContent = 'QTala E2E';
     } else if (status === 'reauth') {
       dom.e2eBadge.classList.add('is-reauth');
-      if (dom.e2eBadgeLabel) dom.e2eBadgeLabel.textContent = 'Rekeying...';
+      if (dom.e2eBadgeLabel) dom.e2eBadgeLabel.textContent = t('Rekeying...', 'কী বদলাচ্ছে...');
     } else if (status === 'error' || status === 'failed') {
       dom.e2eBadge.classList.add('is-error');
-      if (dom.e2eBadgeLabel) dom.e2eBadgeLabel.textContent = 'E2E Error';
+      if (dom.e2eBadgeLabel) dom.e2eBadgeLabel.textContent = t('E2E Error', 'E2E ত্রুটি');
     } else {
       dom.e2eBadge.classList.add('is-handshaking');
-      if (dom.e2eBadgeLabel) dom.e2eBadgeLabel.textContent = status === 'handshaking' ? 'Securing...' : 'QTala E2E';
+      if (dom.e2eBadgeLabel) dom.e2eBadgeLabel.textContent = status === 'handshaking' ? t('Securing...', 'নিরাপদ হচ্ছে...') : 'QTala E2E';
     }
     if (info && info.fingerprint) {
       dom.e2eBadge.title = `QTala E2E active · Fingerprint: ${info.fingerprint}`;
@@ -1998,19 +2012,34 @@
       epoch: 0,
       note: 'QTala WASM module did not load. Plaintext sending is disabled.',
     };
-    dom.infoModalTitle.textContent = 'QTala E2E Encryption';
+    dom.infoModalTitle.textContent = t('QTala E2E Encryption', 'QTala E2E এনক্রিপশন');
     dom.infoModalBody.textContent = '';
     const frag = document.createDocumentFragment();
-    frag.appendChild(createEl('p', '', `Status: ${info.status.toUpperCase()} · Level: ${info.level} (${info.category}) · Epoch: ${info.epoch}`));
-    frag.appendChild(createEl('p', '', `Suite: ${info.suite}`));
-    frag.appendChild(createEl('p', '', 'Keys are generated ephemerally in your browser and never leave your device. Kotha servers relay ciphertext only and cannot read messages.'));
+    frag.appendChild(createEl('p', '', t(
+      `Status: ${info.status.toUpperCase()} · Level: ${info.level} (${info.category}) · Epoch: ${info.epoch}`,
+      `অবস্থা: ${info.status.toUpperCase()} · লেভেল: ${info.level} (${info.category}) · ইপক: ${info.epoch}`
+    )));
+    frag.appendChild(createEl('p', '', t(`Suite: ${info.suite}`, `স্যুট: ${info.suite}`)));
+    frag.appendChild(createEl('p', '', t(
+      'Keys are generated ephemerally in your browser and never leave your device. Kotha servers relay ciphertext only and cannot read messages.',
+      'কী আপনার ব্রাউজারেই অস্থায়ীভাবে তৈরি হয় এবং কখনো ডিভাইসের বাইরে যায় না। Kotha সার্ভার শুধু সাইফারটেক্সট রিলে করে, মেসেজ পড়তে পারে না।'
+    )));
     if (info.fingerprint) {
-      frag.appendChild(createEl('p', '', 'Compare this shared fingerprint out-of-band with your partner to optionally verify there is no MITM:'));
+      frag.appendChild(createEl('p', '', t(
+        'Compare this shared fingerprint out-of-band with your partner to optionally verify there is no MITM:',
+        'MITM নেই তা ঐচ্ছিকভাবে যাচাই করতে এই শেয়ার্ড ফিঙ্গারপ্রিন্টটি আপনার পার্টনারের সাথে মিলিয়ে নিন:'
+      )));
       frag.appendChild(createEl('div', 'e2e-fp-box', info.fingerprint));
     } else if (info.error) {
-      frag.appendChild(createEl('p', '', `Error: ${info.error}. Plaintext fallback is disabled.`));
+      frag.appendChild(createEl('p', '', t(
+        `Error: ${info.error}. Plaintext fallback is disabled.`,
+        `ত্রুটি: ${info.error}। প্লেইনটেক্সট ফলব্যাক বন্ধ রাখা হয়েছে।`
+      )));
     }
-    frag.appendChild(createEl('div', 'e2e-honest-note', info.note));
+    frag.appendChild(createEl('div', 'e2e-honest-note', t(
+      info.note,
+      'সৎ নোট: QTala v0.11.0 এখনো স্বাধীনভাবে অডিট করা হয়নি এবং 1.0 নয় (OTF Security Lab #24988 রিভিউ চলছে)।'
+    )));
     dom.infoModalBody.appendChild(frag);
     dom.infoOverlay.classList.remove('is-closing');
     dom.infoOverlay.hidden = false;
@@ -2216,10 +2245,10 @@
     window.addEventListener('offline', () => { if (state.view === 'chat') showConnPill('Reconnecting...'); });
     window.addEventListener('pageshow', (e) => { if (e.persisted) transport.tryReconnectNow(); });
     window.addEventListener('popstate', () => {
-      if (window.location.pathname !== '/chat' && state.view === 'chat') {
+      if (window.location.pathname !== CHAT_ROUTE && state.view === 'chat') {
         endChatToLanding();
-        showToast('Chat ended.');
-      } else if (window.location.pathname !== '/chat' && state.view === 'queue') {
+        showToast(t('Chat ended.', 'চ্যাট শেষ হয়েছে।'));
+      } else if (window.location.pathname !== CHAT_ROUTE && state.view === 'queue') {
         stopQueueFeedback();
         transport.disconnect();
         revealView('landing');
@@ -2268,7 +2297,7 @@
       return;
     }
 
-    if (window.location.pathname === '/chat') {
+    if (window.location.pathname === CHAT_ROUTE) {
       if (getValidTurnstileSession()) {
         startMatchmaking(true);
         return;

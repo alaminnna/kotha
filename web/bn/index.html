@@ -2,12 +2,12 @@
 <html lang="bn" data-theme="dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
 
   <title>Kotha BD — অজানা মানুষের সাথে পরিচয় গোপন রেখে র‍্যান্ডম চ্যাট</title>
   <meta name="description" content="Kotha BD (Kotha Chat): বাংলাদেশে ও বিশ্বজুড়ে অজানা মানুষের সাথে সম্পূর্ণ ফ্রি, সাইনআপ ছাড়া ১-অন-১ র‍্যান্ডম চ্যাট। কোনো হিস্টোরি নেই, সাথে ব্রাউজার-সাইড QTala E2E এনক্রিপশন।">
-  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" id="meta-robots">
   <meta name="theme-color" content="#0C0B0A" id="meta-theme-color">
   <meta name="color-scheme" content="dark light">
   <meta name="referrer" content="no-referrer">
@@ -53,6 +53,7 @@
         "description": "বাংলাদেশে ও বিশ্বজুড়ে অজানা মানুষের সাথে সাইনআপ ছাড়া ১-অন-১ ফ্রি র‍্যান্ডম চ্যাট। কোনো লগ বা হিস্টোরি থাকে না, এবং ব্রাউজারেই QTala v0.11.0 E2E এনক্রিপশন চালু থাকে।",
         "applicationCategory": "CommunicationApplication",
         "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript, WebSocket, and WebAssembly support",
         "inLanguage": "bn",
         "offers": {
           "@type": "Offer",
@@ -113,10 +114,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css?v=20261228-e2e">
-  <link rel="stylesheet" href="/bn/bn.css?v=20261228-bn2">
+  <link rel="stylesheet" href="/bn/bn.css?v=20261228-bn3">
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
   <script src="/config.js?v=20261228-e2e" defer></script>
   <script src="/field.js?v=20261228-e2e" defer></script>
-  <script src="/bn/bn.js?v=20261228-bn2" defer></script>
+  <script type="module" src="/e2e.js?v=20261228-e2e"></script>
+  <script src="/app.js?v=20261228-bn3" defer></script>
 </head>
 <body>
   <!-- Soft warm organic vignette backdrop -->
@@ -125,12 +128,12 @@
   <div class="app-shell" id="app-shell">
     <!-- ==================== PERSISTENT MINIMAL TOP BAR ==================== -->
     <header class="top-bar" id="top-bar">
-      <a class="brand-mark" href="/bn/" aria-label="Kotha হোম">
+      <button type="button" class="brand-mark" id="brand-home-btn" aria-label="Kotha হোম">
         <span class="brand-icon" aria-hidden="true">
           <img class="brand-logo-img" src="/images/logo.png" width="32" height="35" alt="" decoding="async">
         </span>
         <span class="brand-name">Kotha</span>
-      </a>
+      </button>
 
       <div class="top-bar-actions">
         <div class="online-pill" aria-live="polite" aria-atomic="true">
@@ -144,7 +147,7 @@
         <button type="button" class="icon-btn" id="theme-toggle-top" aria-label="থিম পরিবর্তন" title="থিম পরিবর্তন">
           <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4"></circle>
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l1.41 1.41"></path>
           </svg>
           <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
@@ -154,9 +157,8 @@
     </header>
 
     <main class="main-stage" id="main-stage">
-      <!-- ==================== LANDING (1:1 MIRROR OF /) ==================== -->
+      <!-- ==================== VIEW 1: LANDING ==================== -->
       <section class="view view-landing is-active" id="view-landing" aria-labelledby="landing-title">
-        <!-- Hero Band -->
         <div class="hero-band" id="hero-band">
           <canvas id="ambient-field" class="hero-field" aria-hidden="true"></canvas>
           <div class="hero-band-inner">
@@ -176,32 +178,34 @@
                 </p>
 
                 <div class="hero-cta-row stagger-4">
-                  <a href="/" class="btn btn-primary btn-lg cta-shimmer" id="landing-start-btn">
+                  <button type="button" class="btn btn-primary btn-lg cta-shimmer" id="landing-start-btn">
                     <span>চ্যাট শুরু করুন</span>
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M5 12h14"></path>
                       <path d="m13 5 7 7-7 7"></path>
                     </svg>
-                  </a>
+                  </button>
                   <a href="#how-it-works" class="btn btn-ghost btn-lg">কীভাবে কাজ করে</a>
                 </div>
               </div>
 
-              <!-- Live Conversation Preview -->
+              <!-- Live Animated Conversation Preview -->
               <div class="hero-preview stagger-4" aria-hidden="true">
                 <div class="preview-header">
                   <div class="preview-status">
                     <span class="preview-dot"></span>
                     <span class="preview-title">লাইভ রুম প্রিভিউ</span>
                   </div>
-                  <span class="preview-badge">বিশ্বজুড়ে</span>
+                  <span class="preview-badge" id="preview-region-badge">বিশ্বজুড়ে</span>
                 </div>
 
-                <div class="preview-stream">
-                  <div class="preview-bubble is-system">একজন অজানা মানুষের সাথে কানেক্ট হয়েছে</div>
-                  <div class="preview-bubble is-stranger">হ্যালো! এদিকেও কি রাত জেগে আছেন?</div>
-                  <div class="preview-bubble is-me">হ্যাঁ, গান শুনছিলাম আর একটু আড্ডা দিচ্ছিলাম।</div>
-                  <div class="preview-bubble is-stranger">দারুণ! কোনো ভালো গান সাজেস্ট করবেন?</div>
+                <div class="preview-stream" id="hero-preview-stream"></div>
+
+                <div class="preview-typing" id="hero-preview-typing" hidden>
+                  <span class="typing-dots">
+                    <span></span><span></span><span></span>
+                  </span>
+                  <span>অজানা ব্যক্তি লিখছেন...</span>
                 </div>
 
                 <div class="preview-foot">
@@ -214,7 +218,6 @@
         </div>
 
         <div class="landing-canvas">
-          <!-- Privacy Guarantee Strip -->
           <ul class="trust-strip" data-reveal aria-label="প্রাইভেসি নিশ্চয়তা">
             <li class="trust-item">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -255,7 +258,6 @@
             </li>
           </ul>
 
-          <!-- 3-Step Flow -->
           <section class="landing-section" id="how-it-works" data-reveal aria-labelledby="flow-heading">
             <div class="section-head">
               <h2 class="section-title" id="flow-heading">তিন ধাপেই শুরু করুন কথোপকথন।</h2>
@@ -288,7 +290,6 @@
             </div>
           </section>
 
-          <!-- Asymmetric Visual Bento Grid -->
           <section class="landing-section" aria-labelledby="features-heading">
             <div class="section-head">
               <h2 class="section-title" id="features-heading">দ্রুত, গোপনীয় এবং একদম পরিষ্কার।</h2>
@@ -338,7 +339,6 @@
             </div>
           </section>
 
-          <!-- FAQ Accordion -->
           <section class="landing-section faq-section" id="faq" data-reveal aria-labelledby="faq-heading">
             <div class="faq-intro">
               <h2 class="section-title" id="faq-heading">সাধারণ প্রশ্ন</h2>
@@ -388,31 +388,392 @@
             </div>
           </section>
 
-          <!-- Closing CTA -->
           <section class="landing-closing" data-reveal aria-label="চ্যাট শুরু করুন">
             <div class="closing-copy">
               <h2 class="closing-title">আপনি প্রস্তুত তো?</h2>
               <p class="closing-sub">কয়েক সেকেন্ডেই শুরু করুন একটি পরিষ্কার বেনামী চ্যাট। কোনো সাইনআপ নেই।</p>
             </div>
-            <a href="/" class="btn btn-primary btn-lg cta-shimmer">
+            <button type="button" class="btn btn-primary btn-lg cta-shimmer" id="landing-start-bottom-btn">
               <span>চ্যাট শুরু করুন</span>
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M5 12h14"></path>
                 <path d="m13 5 7 7-7 7"></path>
               </svg>
-            </a>
+            </button>
           </section>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: RULES ==================== -->
+      <section class="view view-rules" id="view-rules" aria-labelledby="rules-title" hidden>
+        <div class="rules-stage">
+          <ol class="step-bar" aria-label="ধাপ">
+            <li class="step-node is-done">
+              <span class="step-dot tabular">01</span>
+              <span class="step-name">স্বাগতম</span>
+            </li>
+            <li class="step-line is-filled" aria-hidden="true"></li>
+            <li class="step-node is-active" aria-current="step">
+              <span class="step-dot tabular">02</span>
+              <span class="step-name">নিয়মাবলি</span>
+            </li>
+            <li class="step-line" aria-hidden="true"></li>
+            <li class="step-node">
+              <span class="step-dot tabular">03</span>
+              <span class="step-name">চ্যাট</span>
+            </li>
+          </ol>
+
+          <div class="panel-card">
+            <div class="panel-col-rules">
+              <div class="panel-header">
+                <button type="button" class="icon-btn back-btn" id="rules-back-btn" aria-label="হোমে ফিরে যান">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m15 18-6-6 6-6"></path>
+                  </svg>
+                </button>
+                <div>
+                  <h2 class="panel-title" id="rules-title">শুরু করার আগে</h2>
+                  <p class="panel-subtitle">সংক্ষিপ্ত নিয়ম ও হিউম্যান যাচাই</p>
+                </div>
+              </div>
+
+              <div class="field-group">
+                <span class="field-label">কমিউনিটি নিয়ম</span>
+                <ul class="rule-badges" aria-label="চ্যাটের নিয়ম">
+                  <li class="rule-badge">
+                    <span class="rule-code">১৮+</span>
+                    <span class="rule-desc">শুধু প্রাপ্তবয়স্ক</span>
+                  </li>
+                  <li class="rule-badge">
+                    <span class="rule-code">সম্মান</span>
+                    <span class="rule-desc">ভদ্র ব্যবহার করুন</span>
+                  </li>
+                  <li class="rule-badge">
+                    <span class="rule-code">পরিষ্কার</span>
+                    <span class="rule-desc">গালি বা NSFW নয়</span>
+                  </li>
+                  <li class="rule-badge">
+                    <span class="rule-code">গোপনীয়</span>
+                    <span class="rule-desc">নম্বর, লিংক বা সোশ্যাল নয়</span>
+                  </li>
+                  <li class="rule-badge">
+                    <span class="rule-code">নো অ্যাডস</span>
+                    <span class="rule-desc">স্প্যাম বা প্রোমো নয়</span>
+                  </li>
+                  <li class="rule-badge">
+                    <span class="rule-code">শুধু মানুষ</span>
+                    <span class="rule-desc">বট বা স্ক্রিপ্ট নয়</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="panel-col-prefs">
+              <label class="check-row" for="agree-checkbox">
+                <input type="checkbox" id="agree-checkbox" class="custom-check">
+                <span class="check-text">
+                  আমার বয়স ১৮ বা তার বেশি এবং আমি নিয়ম,
+                  <button type="button" class="inline-link" data-modal="terms">শর্তাবলি</button>
+                  ও
+                  <button type="button" class="inline-link" data-modal="privacy">প্রাইভেসি পলিসি</button>
+                  মেনে নিচ্ছি।
+                </span>
+              </label>
+
+              <div class="turnstile-slot" id="turnstile-container" role="region" aria-label="হিউম্যান যাচাই"></div>
+
+              <button type="button" class="btn btn-primary btn-lg btn-block" id="rules-start-btn" disabled>
+                <span>একজন অজানা মানুষ খুঁজুন</span>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 12h14"></path>
+                  <path d="m13 5 7 7-7 7"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3: QUEUE ==================== -->
+      <section class="view view-queue" id="view-queue" aria-labelledby="queue-title" hidden>
+        <div class="queue-stage" id="queue-card" role="status" aria-live="polite">
+          <div class="pair-stage" aria-hidden="true">
+            <span class="pair-ripple"></span>
+            <span class="pair-ripple pair-ripple-2"></span>
+            <span class="pair-track"></span>
+            <span class="pair-orbit"><span class="pair-orbit-dot"></span></span>
+            <span class="pair-core"></span>
+          </div>
+
+          <h2 class="queue-title" id="queue-title">কাউকে খোঁজা হচ্ছে...</h2>
+          <p class="queue-meta" id="queue-meta">সংযোগ হচ্ছে...</p>
+          <div class="queue-progress" aria-hidden="true">
+            <span class="queue-progress-bar"></span>
+          </div>
+
+          <button type="button" class="btn btn-ghost queue-cancel-btn" id="queue-cancel-btn">
+            <span>বাতিল</span>
+            <kbd class="queue-esc-hint" aria-hidden="true">Esc</kbd>
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 4: ACTIVE CHAT ==================== -->
+      <section class="view view-chat" id="view-chat" aria-label="লাইভ বেনামী চ্যাট" hidden>
+        <div class="chat-shell">
+          <header class="chat-header">
+            <div class="chat-partner-info">
+              <span class="chat-avatar" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="8.5" r="3.5"></circle>
+                  <path d="M5.5 19.2c0-3.2 2.9-5.5 6.5-5.5s6.5 2.3 6.5 5.5"></path>
+                </svg>
+                <span class="status-indicator is-connected" id="chat-status-dot"></span>
+              </span>
+              <div class="chat-partner-text">
+                <h2 class="chat-status-title" id="chat-status-title">অজানা মানুষের সাথে চ্যাট</h2>
+                <p class="chat-status-sub">
+                  <span class="chat-region-pill" id="chat-region-badge">বিশ্বজুড়ে</span>
+                  <span class="chat-sub-dot" aria-hidden="true">&middot;</span>
+                  <button type="button" class="e2e-badge is-handshaking" id="e2e-badge" aria-label="QTala E2E এনক্রিপশন তথ্য দেখুন" title="QTala E2E যাচাই ও তথ্য">
+                    <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="4" y="11" width="16" height="10" rx="2"></rect>
+                      <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+                    </svg>
+                    <span id="e2e-badge-label">QTala E2E</span>
+                  </button>
+                  <span class="chat-sub-dot" aria-hidden="true">&middot;</span>
+                  <span class="chat-online-meta"><span class="tabular" id="chat-online-count">0</span> অনলাইন</span>
+                </p>
+              </div>
+            </div>
+
+            <div class="chat-header-actions">
+              <span class="conn-pill" id="conn-pill" role="status" aria-live="polite" hidden></span>
+
+              <div class="desktop-chat-actions" aria-label="দ্রুত চ্যাট অ্যাকশন">
+                <button type="button" class="desktop-action-btn" id="desk-sound-btn" aria-pressed="false" aria-label="সাউন্ড চালু/বন্ধ" title="সাউন্ড">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                  </svg>
+                </button>
+                <button type="button" class="desktop-action-btn is-subtle-end" id="desk-end-btn" title="চ্যাট শেষ করুন">
+                  <span>শেষ</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                class="icon-btn"
+                id="chat-menu-btn"
+                aria-label="চ্যাট মেনু"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-controls="chat-menu"
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                  <circle cx="12" cy="5" r="1.8"></circle>
+                  <circle cx="12" cy="12" r="1.8"></circle>
+                  <circle cx="12" cy="19" r="1.8"></circle>
+                </svg>
+              </button>
+            </div>
+          </header>
+
+          <div class="chat-stream" id="chat-stream" role="log" aria-live="polite" aria-relevant="additions" tabindex="0"></div>
+
+          <div class="typing-slot" aria-live="polite">
+            <div class="typing-indicator" id="typing-indicator" hidden>
+              <span class="typing-dots" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </span>
+              <span class="typing-text">অজানা ব্যক্তি লিখছেন...</span>
+            </div>
+          </div>
+
+          <footer class="chat-composer" id="chat-composer">
+            <div class="reply-preview" id="reply-preview" hidden>
+              <div class="reply-preview-rail" aria-hidden="true"></div>
+              <div class="reply-preview-body">
+                <span class="reply-preview-sender" id="reply-preview-sender">অজানা ব্যক্তি</span>
+                <span class="reply-preview-text" id="reply-preview-text"></span>
+              </div>
+              <button type="button" class="reply-cancel-btn" id="reply-cancel-btn" aria-label="রিপ্লাই বাতিল">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+            </div>
+
+            <div class="composer-dock">
+              <button type="button" class="btn btn-secondary composer-next-btn" id="next-btn" title="নতুন মানুষের সাথে চ্যাট (Esc)">
+                <span class="next-label" id="next-btn-label">পরের জন</span>
+                <kbd class="composer-esc-hint" aria-hidden="true">Esc</kbd>
+              </button>
+
+              <div class="composer-input-wrap">
+                <label for="message-input" class="sr-only">মেসেজ লিখুন</label>
+                <textarea
+                  id="message-input"
+                  class="composer-input"
+                  rows="1"
+                  maxlength="500"
+                  placeholder="মেসেজ লিখুন..."
+                  enterkeyhint="send"
+                ></textarea>
+                <span class="char-counter tabular" id="char-counter" aria-live="polite">0/500</span>
+              </div>
+
+              <button type="button" class="btn btn-primary composer-send-btn" id="send-btn" aria-label="মেসেজ পাঠান" disabled>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="22" y1="2" x2="11" y2="13"></line>
+                  <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                </svg>
+              </button>
+            </div>
+          </footer>
+
+          <div class="reaction-picker" id="reaction-picker" role="menu" aria-label="রিঅ্যাকশন বাছুন" hidden>
+            <button type="button" class="reaction-choice" role="menuitem" data-emoji="❤️" aria-label="লাভ">❤️</button>
+            <button type="button" class="reaction-choice" role="menuitem" data-emoji="😂" aria-label="হাসি">😂</button>
+            <button type="button" class="reaction-choice" role="menuitem" data-emoji="😮" aria-label="অবাক">😮</button>
+            <button type="button" class="reaction-choice" role="menuitem" data-emoji="👍" aria-label="লাইক">👍</button>
+            <button type="button" class="reaction-choice" role="menuitem" data-emoji="😢" aria-label="দুঃখ">😢</button>
+            <button type="button" class="reaction-choice" role="menuitem" data-emoji="🔥" aria-label="ফায়ার">🔥</button>
+          </div>
+
+          <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
+          <div class="dropdown-menu" id="chat-menu" role="menu" aria-labelledby="chat-menu-btn" hidden>
+            <div class="sheet-handle" id="sheet-handle" aria-hidden="true">
+              <span class="sheet-handle-bar"></span>
+            </div>
+
+            <button type="button" class="menu-item" role="menuitem" id="menu-end-btn">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                <polyline points="16 17 21 12 16 7"></polyline>
+                <line x1="21" y1="12" x2="9" y2="12"></line>
+              </svg>
+              <span>চ্যাট শেষ করুন</span>
+            </button>
+
+            <div class="menu-mobile-toggles">
+              <div class="menu-divider" role="separator"></div>
+
+              <button type="button" class="menu-item menu-toggle" role="menuitemcheckbox" aria-checked="false" id="menu-sound-btn">
+                <span class="menu-toggle-left">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                  </svg>
+                  <span>সাউন্ড</span>
+                </span>
+                <span class="switch-pill" aria-hidden="true"></span>
+              </button>
+
+              <button type="button" class="menu-item menu-toggle" role="menuitemcheckbox" aria-checked="true" id="menu-theme-btn">
+                <span class="menu-toggle-left">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                  </svg>
+                  <span>ডার্ক মোড</span>
+                </span>
+                <span class="switch-pill" aria-hidden="true"></span>
+              </button>
+
+              <button type="button" class="menu-item menu-toggle" role="menuitemcheckbox" aria-checked="false" id="menu-alerts-btn">
+                <span class="menu-toggle-left">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                  </svg>
+                  <span>মেসেজ অ্যালার্ট</span>
+                </span>
+                <span class="switch-pill" aria-hidden="true"></span>
+              </button>
+            </div>
+
+            <div class="menu-divider" role="separator"></div>
+
+            <button type="button" class="menu-item is-danger" role="menuitem" id="menu-report-btn">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
+                <line x1="4" y1="22" x2="4" y2="15"></line>
+              </svg>
+              <span>রিপোর্ট করুন</span>
+            </button>
+            <button type="button" class="menu-item is-danger" role="menuitem" id="menu-block-btn">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"></circle>
+                <line x1="5.6" y1="5.6" x2="18.4" y2="18.4"></line>
+              </svg>
+              <span>ব্লক করুন</span>
+            </button>
+          </div>
+        </div>
+        <div class="desktop-chat-hints" aria-hidden="true">
+          <span><kbd>Enter</kbd> পাঠান</span>
+          <span><kbd>Shift</kbd>+<kbd>Enter</kbd> নতুন লাইন</span>
+          <span><kbd>Esc</kbd> পরের জন</span>
         </div>
       </section>
     </main>
 
     <footer class="site-footer" id="site-footer">
       <nav class="footer-links" aria-label="তথ্য">
-        <a class="footer-link" href="/" hreflang="en">English Home</a>
-        <a class="footer-link" href="/llms.txt">llms.txt</a>
+        <button type="button" class="footer-link" data-modal="about">সম্পর্কে</button>
+        <button type="button" class="footer-link" data-modal="help">সাহায্য</button>
+        <button type="button" class="footer-link" data-modal="feedback">মতামত</button>
+        <button type="button" class="footer-link" data-modal="updates">আপডেট</button>
+        <button type="button" class="footer-link" data-modal="terms">শর্তাবলি</button>
+        <button type="button" class="footer-link" data-modal="privacy">প্রাইভেসি</button>
       </nav>
       <p class="footer-note">শুধুমাত্র ১৮+ &middot; সার্ভারে কোনো চ্যাট লগ সেভ হয় না।</p>
     </footer>
   </div>
+
+  <!-- ==================== BANNED OVERLAY ==================== -->
+  <div class="overlay" id="ban-overlay" role="alertdialog" aria-modal="true" aria-labelledby="ban-title" hidden>
+    <div class="modal-card ban-card">
+      <div class="ban-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"></circle>
+          <line x1="5.6" y1="5.6" x2="18.4" y2="18.4"></line>
+        </svg>
+      </div>
+      <h2 class="modal-title" id="ban-title">সাময়িকভাবে বন্ধ</h2>
+      <p class="modal-body" id="ban-reason">
+        বারবার নিয়ম ভঙ্গের কারণে আপনার অ্যাক্সেস সাময়িকভাবে বন্ধ করা হয়েছে।
+      </p>
+      <div class="ban-timer-box">
+        <span class="ban-timer-label">পুনরায় চালু হবে</span>
+        <span class="ban-timer tabular" id="ban-countdown">01:00:00</span>
+      </div>
+      <p class="ban-footnote">
+        সবার জন্য Kotha নিরাপদ রাখতে কঠোর নিয়ম প্রয়োগ করা হয়।
+      </p>
+    </div>
+  </div>
+
+  <!-- ==================== INFO MODAL ==================== -->
+  <div class="overlay" id="info-overlay" role="dialog" aria-modal="true" aria-labelledby="info-modal-title" hidden>
+    <div class="modal-card info-modal-card">
+      <div class="modal-header">
+        <h2 class="modal-title" id="info-modal-title">Kotha সম্পর্কে</h2>
+        <button type="button" class="icon-btn" id="info-modal-close" aria-label="বন্ধ করুন">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-content" id="info-modal-body"></div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toast-container" aria-live="polite" aria-atomic="true"></div>
 </body>
 </html>
