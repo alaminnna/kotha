@@ -13,6 +13,17 @@
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
 
+/bn/
+  Cache-Control: public, max-age=0, must-revalidate
+
+/404.html
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: public, max-age=300
+
+/chat/
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: public, max-age=0, must-revalidate
+
 /config.js
   Cache-Control: public, max-age=60, must-revalidate
 
