@@ -1963,6 +1963,88 @@ button:disabled {
   color: #C48A7C;
 }
 
+.e2e-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary, #A89F94);
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.e2e-badge:hover {
+  border-color: rgba(223, 139, 90, 0.6);
+  color: var(--text-primary, #F4F0EA);
+}
+
+.e2e-badge.is-ready {
+  border-color: rgba(92, 201, 138, 0.45);
+  background: rgba(92, 201, 138, 0.12);
+  color: #7ee2a8;
+}
+
+[data-theme="light"] .e2e-badge.is-ready {
+  border-color: rgba(34, 139, 82, 0.35);
+  background: rgba(34, 139, 82, 0.1);
+  color: #1f7a48;
+}
+
+.e2e-badge.is-handshaking,
+.e2e-badge.is-reauth {
+  border-color: rgba(229, 181, 103, 0.45);
+  background: rgba(229, 181, 103, 0.1);
+  color: #f0ca86;
+}
+
+[data-theme="light"] .e2e-badge.is-handshaking,
+[data-theme="light"] .e2e-badge.is-reauth {
+  color: #9b6b19;
+}
+
+.e2e-badge.is-error {
+  border-color: rgba(232, 115, 102, 0.5);
+  background: rgba(232, 115, 102, 0.14);
+  color: #f29a90;
+}
+
+.e2e-fp-box {
+  margin: 12px 0;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.22);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.84rem;
+  letter-spacing: 0.06em;
+  line-height: 1.55;
+  text-align: center;
+  word-spacing: 6px;
+  user-select: all;
+}
+
+[data-theme="light"] .e2e-fp-box {
+  border-color: rgba(0, 0, 0, 0.12);
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.e2e-honest-note {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border-left: 3px solid #e5b567;
+  background: rgba(229, 181, 103, 0.1);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .status-indicator.is-connected,
   .status-indicator.is-away,

@@ -13,6 +13,8 @@ pub const MAX_CONNS_PER_IP: usize = 12;
 pub const MAX_MSGS_PER_SECOND: usize = 5;
 pub const TYPING_MIN_INTERVAL: Duration = Duration::from_secs(2);
 pub const MAX_NEXT_PER_10S: usize = 2;
+pub const MAX_E2E_HANDSHAKE_PER_30S: usize = 6;
+pub const MAX_E2E_REAUTH_PER_30S: usize = 4;
 pub const MAX_STRIKES_BEFORE_BAN: u8 = 3;
 
 /// Editable profanity, slur & social solicitation list (English + transliterated Bengali).
@@ -204,6 +206,8 @@ impl ConnLimiter {
 pub struct ConnRateLimiter {
     msg_times: VecDeque<Instant>,
     next_times: VecDeque<Instant>,
+    e2e_hs_times: VecDeque<Instant>,
+    e2e_reauth_times: VecDeque<Instant>,
     last_typing: Option<Instant>,
     pub strikes: u8,
 }
@@ -249,6 +253,38 @@ impl ConnRateLimiter {
             return false;
         }
         self.next_times.push_back(now);
+        true
+    }
+
+    pub fn allow_e2e_handshake(&mut self) -> bool {
+        let now = Instant::now();
+        while let Some(&front) = self.e2e_hs_times.front() {
+            if now.duration_since(front) >= Duration::from_secs(30) {
+                self.e2e_hs_times.pop_front();
+            } else {
+                break;
+            }
+        }
+        if self.e2e_hs_times.len() >= MAX_E2E_HANDSHAKE_PER_30S {
+            return false;
+        }
+        self.e2e_hs_times.push_back(now);
+        true
+    }
+
+    pub fn allow_e2e_reauth(&mut self) -> bool {
+        let now = Instant::now();
+        while let Some(&front) = self.e2e_reauth_times.front() {
+            if now.duration_since(front) >= Duration::from_secs(30) {
+                self.e2e_reauth_times.pop_front();
+            } else {
+                break;
+            }
+        }
+        if self.e2e_reauth_times.len() >= MAX_E2E_REAUTH_PER_30S {
+            return false;
+        }
+        self.e2e_reauth_times.push_back(now);
         true
     }
 

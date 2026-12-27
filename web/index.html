@@ -115,6 +115,7 @@
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
   <script src="./config.js" defer></script>
   <script src="./field.js" defer></script>
+  <script type="module" src="./e2e.js"></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -542,6 +543,14 @@
                 <h2 class="chat-status-title" id="chat-status-title">Chatting with a stranger</h2>
                 <p class="chat-status-sub">
                   <span class="chat-region-pill" id="chat-region-badge">Worldwide</span>
+                  <span class="chat-sub-dot" aria-hidden="true">&middot;</span>
+                  <button type="button" class="e2e-badge is-handshaking" id="e2e-badge" aria-label="View QTala end-to-end encryption details" title="QTala E2E verification &amp; info">
+                    <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="4" y="11" width="16" height="10" rx="2"></rect>
+                      <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+                    </svg>
+                    <span id="e2e-badge-label">QTala E2E</span>
+                  </button>
                   <span class="chat-sub-dot" aria-hidden="true">&middot;</span>
                   <span class="chat-online-meta"><span class="tabular" id="chat-online-count">0</span> online</span>
                 </p>

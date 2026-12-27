@@ -44,6 +44,7 @@
 ## Highlights
 
 - **Zero signup, zero database, zero logs** — No accounts, no profiles, no cookies, and no server-side chat history. Conversations live strictly in active memory and vanish on exit.
+- **Browser-side QTala v0.11.0 E2E Encryption (Balanced · NIST Cat 5)** — Ephemeral `ML-KEM-1024 + X25519` + `ML-DSA-87 + Ed25519` `AuthSession` keys are generated inside your browser via self-hosted WASM (`web/vendor/qtala/`) and never leave your device. The Worker relays ciphertext only (`e2e_msg`), rejects plaintext `msg` frames, enforces strict size caps & handshake rate limits, and fails closed on auth failure or WASM load errors. *Honest note: QTala v0.11.0 is not yet independently audited and not 1.0 (OTF Security Lab #24988 under review).*
 - **Hero-scoped ASCII / Braille signal field** — Zero-dependency Canvas 2D wave field (`web/field.js`) reacting smoothly to both mouse and scroll, automatically pausing off-screen and respecting `prefers-reduced-motion`.
 - **Ultra-light Vanilla Frontend (`web/`)** — Pure HTML5, CSS3, and ES6+ with zero frameworks, zero build step, zero external fonts, and strict `textContent`-only rendering (zero `innerHTML`).
 - **Hardened Rust Backend (`src/`)** — Single binary (`MODE=hub` / `MODE=worker`) built on `axum`, `tokio` (`current_thread`), `dashmap`, and `mimalloc`.

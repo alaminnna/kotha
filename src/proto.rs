@@ -1,12 +1,24 @@
 use serde::{Deserialize, Serialize};
 
 /// Hard protocol & safety constants tuned for 0.1 vCPU / 512 MB RAM nodes.
-pub const MAX_WS_BYTES: usize = 2048;
+/// Sized to relay QTala v0.11.0 Balanced AuthSession handshakes (~9 KB base64)
+/// while enforcing strict per-frame caps on every message type.
+pub const MAX_WS_BYTES: usize = 16384;
 pub const MAX_MSG_CHARS: usize = 500;
 pub const CHANNEL_BOUND: usize = 16;
 
+// Strict E2E frame size caps (base64 character lengths)
+pub const MAX_E2E_PK_B64: usize = 2500;
+pub const MAX_E2E_ID_B64: usize = 3800;
+pub const MAX_E2E_INIT_B64: usize = 12288;
+pub const MAX_E2E_ACCEPT_B64: usize = 9216;
+pub const MAX_E2E_REAUTH_B64: usize = 12288;
+pub const MAX_E2E_CT_B64: usize = 4096;
+pub const MAX_E2E_FAIL_REASON: usize = 128;
+
 // Pre-serialized static JSON payloads (zero heap/serde overhead on hot paths)
-pub const MSG_PARTNER_JOINED: &str = r#"{"t":"partner_joined"}"#;
+pub const MSG_PARTNER_JOINED_INIT: &str = r#"{"t":"partner_joined","role":"initiator"}"#;
+pub const MSG_PARTNER_JOINED_RESP: &str = r#"{"t":"partner_joined","role":"responder"}"#;
 pub const MSG_PARTNER_LEFT: &str = r#"{"t":"partner_left"}"#;
 pub const MSG_PARTNER_RECONNECTING: &str = r#"{"t":"partner_reconnecting"}"#;
 pub const MSG_PARTNER_RECONNECTED: &str = r#"{"t":"partner_reconnected"}"#;
@@ -20,6 +32,10 @@ pub const MSG_ERR_RATE: &str = r#"{"t":"error","msg":"Slow down — max 5 messag
 pub const MSG_ERR_NEXT_RATE: &str = r#"{"t":"error","msg":"Please wait a moment before skipping again."}"#;
 pub const MSG_ERR_RESUME_FAILED: &str = r#"{"t":"error","msg":"Chat session expired."}"#;
 pub const MSG_ERR_UNAUTHORIZED: &str = r#"{"t":"error","msg":"unauthorized"}"#;
+pub const MSG_ERR_PLAINTEXT_DISABLED: &str = r#"{"t":"error","msg":"Plaintext messages are disabled. Use E2E encryption."}"#;
+pub const MSG_ERR_E2E_RATE: &str = r#"{"t":"error","msg":"Too many E2E handshake frames."}"#;
+pub const MSG_ERR_E2E_SIZE: &str = r#"{"t":"error","msg":"E2E frame exceeded size limit."}"#;
+pub const MSG_ERR_E2E_LEVEL: &str = r#"{"t":"error","msg":"Unsupported E2E level. Only balanced is allowed."}"#;
 
 // Client -> Hub
 #[derive(Debug, Deserialize)]
@@ -78,6 +94,39 @@ pub enum ClientToWorker {
         #[serde(rename = "msgId")]
         msg_id: String,
         emoji: String,
+    },
+    #[serde(rename = "e2e_hello")]
+    E2eHello {
+        lvl: String,
+        pk: String,
+        id: String,
+    },
+    #[serde(rename = "e2e_init")]
+    E2eInit {
+        data: String,
+    },
+    #[serde(rename = "e2e_accept")]
+    E2eAccept {
+        data: String,
+    },
+    #[serde(rename = "e2e_msg")]
+    E2eMsg {
+        #[serde(default)]
+        id: String,
+        ct: String,
+    },
+    #[serde(rename = "e2e_reauth_offer")]
+    E2eReauthOffer {
+        data: String,
+    },
+    #[serde(rename = "e2e_reauth_resp")]
+    E2eReauthResp {
+        data: String,
+    },
+    #[serde(rename = "e2e_fail")]
+    E2eFail {
+        #[serde(default)]
+        reason: String,
     },
     #[serde(rename = "typing")]
     Typing { active: bool },

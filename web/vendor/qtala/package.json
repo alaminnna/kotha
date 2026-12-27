@@ -1,0 +1,17 @@
+{
+  "name": "qtala-wasm",
+  "type": "module",
+  "description": "QTala WASM binding for npm",
+  "version": "0.11.0",
+  "license": "MIT OR Apache-2.0",
+  "files": [
+    "qtala_wasm_bg.wasm",
+    "qtala_wasm.js",
+    "qtala_wasm.d.ts"
+  ],
+  "main": "qtala_wasm.js",
+  "types": "qtala_wasm.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}

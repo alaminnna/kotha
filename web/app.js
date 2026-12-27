@@ -79,6 +79,8 @@
     queuePass: null,
     onlineCount: 0,
     partnerConnected: false,
+    e2eReady: false,
+    e2eStatus: 'idle',
     typingSentActive: false,
     typingIdleTimer: null,
     sentTimestamps: [],
@@ -144,6 +146,8 @@
     chatStatusDot: $('chat-status-dot'),
     chatStatusTitle: $('chat-status-title'),
     chatRegionBadge: $('chat-region-badge'),
+    e2eBadge: $('e2e-badge'),
+    e2eBadgeLabel: $('e2e-badge-label'),
     connPill: $('conn-pill'),
     deskSoundBtn: $('desk-sound-btn'),
     deskEndBtn: $('desk-end-btn'),
@@ -900,29 +904,85 @@
         dom.queueTitle.textContent = 'Finding someone...';
         resetChatMemory();
         state.partnerConnected = true;
+        state.e2eReady = false;
         setTypingIndicator(false);
-        setPartnerHeader('Chatting with a stranger', 'connected');
+        setPartnerHeader('Securing chat...', 'reconnecting');
+        updateE2eBadge('handshaking');
         soundEngine.match();
         haptics.trigger('match');
         revealView('chat');
-        addSystemMessage('You are now chatting with a stranger. Say hi!');
+        addSystemMessage('Matched — establishing QTala E2E encrypted session...');
         updateComposerState();
-        dom.messageInput.focus({ preventScroll: true });
+
+        const role = evt.role === 'initiator' ? 'initiator' : 'responder';
+        if (!window.KOTHA_E2E) {
+          handleE2eFailure('QTala WASM E2E module failed to load. Plaintext sending is disabled.');
+          break;
+        }
+        window.KOTHA_E2E.startSession(
+          role,
+          (frame) => transport.send(frame),
+          (info) => {
+            if (!state.partnerConnected) return;
+            updateE2eBadge(info.status, info);
+            if (info.status === 'ready' && !state.e2eReady) {
+              state.e2eReady = true;
+              setPartnerHeader('Chatting with a stranger', 'connected');
+              addSystemMessage('QTala E2E active (Balanced · Cat 5). Tap the lock badge to verify fingerprint.');
+              updateComposerState();
+              dom.messageInput.focus({ preventScroll: true });
+            } else if (info.status === 'reauth') {
+              showConnPill('Refreshing E2E keys...');
+            } else if (info.status === 'ready' && state.e2eReady) {
+              showConnPill(`Keys refreshed · epoch ${info.epoch}`, true);
+            }
+          },
+          (reason) => handleE2eFailure(reason),
+        );
         break;
       }
-      case 'msg':
-        if (!state.partnerConnected || typeof evt.text !== 'string') return;
+      case 'e2e_hello':
+      case 'e2e_init':
+      case 'e2e_accept':
+      case 'e2e_reauth_offer':
+      case 'e2e_reauth_resp':
+      case 'e2e_fail':
+        if (window.KOTHA_E2E) {
+          window.KOTHA_E2E.handleHandshakeFrame(evt);
+        }
+        break;
+      case 'e2e_msg':
+        if (!state.partnerConnected || !state.e2eReady || typeof evt.ct !== 'string') return;
         if (evt.id && state.seenIncomingIds.has(evt.id)) return;
         if (evt.id) state.seenIncomingIds.add(evt.id);
-        setTypingIndicator(false);
-        addChatMessage('stranger', evt.text, evt.id || null, evt.replyTo || null);
-        soundEngine.message();
-        maybeNotifyAlert(evt.text);
-        transport.send({ t: 'seen' });
+        if (!window.KOTHA_E2E) return;
+        try {
+          const inner = window.KOTHA_E2E.decryptMessage(evt.ct);
+          if (!inner || typeof inner !== 'object') return;
+          if (inner.kind === 'react' && inner.msgId && inner.emoji) {
+            toggleReaction(inner.msgId, inner.emoji, 'stranger', false);
+            return;
+          }
+          if (typeof inner.text !== 'string') return;
+          const msgId = inner.id || evt.id || null;
+          setTypingIndicator(false);
+          addChatMessage('stranger', inner.text, msgId, inner.replyTo || null);
+          soundEngine.message();
+          maybeNotifyAlert(inner.text);
+          transport.send({ t: 'seen' });
+        } catch {
+          soundEngine.error();
+          haptics.trigger('error');
+          showToast('Rejected tampered or replayed E2E message.', 'danger');
+          addSystemMessage('A message failed E2E authentication and was rejected.', 'danger');
+        }
+        break;
+      case 'msg':
+        // Fail-closed: refuse unencrypted plaintext messages from relay.
+        showToast('Blocked unencrypted message.', 'danger');
         break;
       case 'react':
-        if (!state.partnerConnected || !evt.msgId || !evt.emoji) return;
-        toggleReaction(evt.msgId, evt.emoji, 'stranger', false);
+        // Fail-closed: ignore unencrypted reaction frames.
         break;
       case 'typing':
         if (state.partnerConnected) setTypingIndicator(Boolean(evt.active));
@@ -1202,6 +1262,12 @@
     clearOutbox();
     clearChatSnapshot();
     hideConnPill();
+    if (window.KOTHA_E2E) {
+      window.KOTHA_E2E.destroySession();
+    }
+    state.e2eReady = false;
+    state.e2eStatus = 'idle';
+    updateE2eBadge('idle');
     state.chatBuffer = [];
     state.messageMap.clear();
     state.seenIncomingIds.clear();
@@ -1379,7 +1445,12 @@
     if (actor === 'me') {
       added ? soundEngine.react() : soundEngine.unreact();
       haptics.trigger('tap');
-      if (emit) transport.send({ t: 'react', msgId, emoji });
+      if (emit && state.e2eReady && window.KOTHA_E2E) {
+        try {
+          const ct = window.KOTHA_E2E.encryptMessage({ v: 1, kind: 'react', msgId, emoji });
+          transport.send({ t: 'e2e_msg', id: nextMsgId(), ct });
+        } catch {}
+      }
     } else if (added) {
       soundEngine.react();
     }
@@ -1519,19 +1590,24 @@
   function updateComposerState() {
     const len = dom.messageInput.value.length;
     const max = CONFIG.LIMITS.MAX_MESSAGE_CHARS;
+    const canSend = state.partnerConnected && state.e2eReady;
     dom.charCounter.textContent = `${len}/${max}`;
     dom.charCounter.classList.toggle('is-near-limit', len >= max * 0.85 && len < max);
     dom.charCounter.classList.toggle('is-at-limit', len >= max);
-    dom.messageInput.disabled = !state.partnerConnected;
-    dom.sendBtn.disabled = !state.partnerConnected || dom.messageInput.value.trim().length === 0;
+    dom.messageInput.disabled = !canSend;
+    dom.sendBtn.disabled = !canSend || dom.messageInput.value.trim().length === 0;
     if (dom.chatComposer) {
       dom.chatComposer.classList.toggle('is-disconnected', !state.partnerConnected);
     }
     if (!state.nextConfirmArmed && dom.nextBtnLabel) {
       dom.nextBtnLabel.textContent = state.partnerConnected ? 'Next' : 'Find someone new';
     }
-    if (state.partnerConnected) {
-      dom.messageInput.placeholder = 'Type a message...';
+    if (canSend) {
+      dom.messageInput.placeholder = 'Type an encrypted message...';
+    } else if (state.partnerConnected && state.e2eStatus === 'error') {
+      dom.messageInput.placeholder = 'E2E unavailable — sending disabled';
+    } else if (state.partnerConnected) {
+      dom.messageInput.placeholder = 'Securing connection (QTala E2E)...';
     }
   }
 
@@ -1562,6 +1638,10 @@
 
   function handleSendMessage() {
     if (!state.partnerConnected) return;
+    if (!state.e2eReady || !window.KOTHA_E2E) {
+      showToast('QTala E2E encryption is not ready. Never sending plaintext.', 'danger');
+      return;
+    }
     const check = inspectMessage(dom.messageInput.value);
     if (!check.ok) {
       if (check.reason === 'empty') return;
@@ -1585,14 +1665,25 @@
     }
 
     stopTypingSignal();
-    state.sentTimestamps.push(Date.now());
     const replyToId = state.replyTo ? state.replyTo.id : null;
-    const record = addChatMessage('me', check.text, null, replyToId);
+    const msgId = nextMsgId();
+    let ct;
+    try {
+      ct = window.KOTHA_E2E.encryptMessage({ v: 1, kind: 'msg', id: msgId, text: check.text, replyTo: replyToId });
+    } catch {
+      soundEngine.error();
+      haptics.trigger('error');
+      showToast('Encryption failed. Message was not sent.', 'danger');
+      return;
+    }
+
+    state.sentTimestamps.push(Date.now());
+    const record = addChatMessage('me', check.text, msgId, replyToId);
     clearReply(true);
     soundEngine.send();
     haptics.trigger('send');
 
-    const payload = { t: 'msg', id: record.id, text: check.text, replyTo: replyToId };
+    const payload = { t: 'e2e_msg', id: record.id, ct };
     state.outbox.set(record.id, { payload, retries: 0, timerId: null });
     dispatchOutboxItem(record.id);
 
@@ -1857,6 +1948,77 @@
     },
   };
 
+  function updateE2eBadge(status, info) {
+    state.e2eStatus = status || 'idle';
+    if (!dom.e2eBadge) return;
+    dom.e2eBadge.classList.remove('is-handshaking', 'is-ready', 'is-reauth', 'is-error');
+    if (status === 'ready') {
+      dom.e2eBadge.classList.add('is-ready');
+      if (dom.e2eBadgeLabel) dom.e2eBadgeLabel.textContent = 'QTala E2E';
+    } else if (status === 'reauth') {
+      dom.e2eBadge.classList.add('is-reauth');
+      if (dom.e2eBadgeLabel) dom.e2eBadgeLabel.textContent = 'Rekeying...';
+    } else if (status === 'error' || status === 'failed') {
+      dom.e2eBadge.classList.add('is-error');
+      if (dom.e2eBadgeLabel) dom.e2eBadgeLabel.textContent = 'E2E Error';
+    } else {
+      dom.e2eBadge.classList.add('is-handshaking');
+      if (dom.e2eBadgeLabel) dom.e2eBadgeLabel.textContent = status === 'handshaking' ? 'Securing...' : 'QTala E2E';
+    }
+    if (info && info.fingerprint) {
+      dom.e2eBadge.title = `QTala E2E active · Fingerprint: ${info.fingerprint}`;
+    }
+  }
+
+  function handleE2eFailure(reason) {
+    const msg = reason || 'E2E verification failed. Session disconnected.';
+    try {
+      transport.send({ t: 'e2e_fail', reason: msg.slice(0, 120) });
+    } catch {}
+    state.e2eReady = false;
+    state.partnerConnected = false;
+    updateE2eBadge('error');
+    setPartnerHeader('Disconnected (E2E failed)', 'left');
+    addSystemMessage(msg, 'danger');
+    showToast(msg, 'danger');
+    soundEngine.error();
+    haptics.trigger('error');
+    transport.disconnect();
+    updateComposerState();
+  }
+
+  function openE2eModal() {
+    clearTimeout(state.modalCloseTimer);
+    const info = window.KOTHA_E2E ? window.KOTHA_E2E.getInfo() : {
+      status: 'error',
+      level: 'balanced',
+      category: 'NIST Cat 5',
+      suite: 'ML-KEM-1024 + X25519 / ML-DSA-87 + Ed25519 / AES-256-GCM',
+      fingerprint: '',
+      epoch: 0,
+      note: 'QTala WASM module did not load. Plaintext sending is disabled.',
+    };
+    dom.infoModalTitle.textContent = 'QTala E2E Encryption';
+    dom.infoModalBody.textContent = '';
+    const frag = document.createDocumentFragment();
+    frag.appendChild(createEl('p', '', `Status: ${info.status.toUpperCase()} · Level: ${info.level} (${info.category}) · Epoch: ${info.epoch}`));
+    frag.appendChild(createEl('p', '', `Suite: ${info.suite}`));
+    frag.appendChild(createEl('p', '', 'Keys are generated ephemerally in your browser and never leave your device. Kotha servers relay ciphertext only and cannot read messages.'));
+    if (info.fingerprint) {
+      frag.appendChild(createEl('p', '', 'Compare this shared fingerprint out-of-band with your partner to optionally verify there is no MITM:'));
+      frag.appendChild(createEl('div', 'e2e-fp-box', info.fingerprint));
+    } else if (info.error) {
+      frag.appendChild(createEl('p', '', `Error: ${info.error}. Plaintext fallback is disabled.`));
+    }
+    frag.appendChild(createEl('div', 'e2e-honest-note', info.note));
+    dom.infoModalBody.appendChild(frag);
+    dom.infoOverlay.classList.remove('is-closing');
+    dom.infoOverlay.hidden = false;
+    dom.infoModalClose.focus({ preventScroll: true });
+    soundEngine.tap();
+    haptics.trigger('tap');
+  }
+
   function openInfoModal(key) {
     clearTimeout(state.modalCloseTimer);
     const data = MODAL_CONTENT[key] || MODAL_CONTENT.about;
@@ -2028,6 +2190,7 @@
       btn.addEventListener('click', (e) => { e.preventDefault(); openInfoModal(btn.getAttribute('data-modal')); });
     });
     dom.infoModalClose.addEventListener('click', closeInfoModal);
+    if (dom.e2eBadge) dom.e2eBadge.addEventListener('click', openE2eModal);
     dom.infoOverlay.addEventListener('click', (e) => { if (e.target === dom.infoOverlay) closeInfoModal(); });
 
     document.addEventListener('keydown', (e) => {

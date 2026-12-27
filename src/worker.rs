@@ -15,18 +15,18 @@ use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, Mutex};
 
 use crate::auth::{
-    now_unix_millis, sign_queue_pass, sign_resume_token, verify_resume_token, verify_room_token,
+    sign_queue_pass, sign_resume_token, verify_resume_token, verify_room_token,
 };
 use crate::config::Config;
 use crate::hub::shutdown_signal;
-use crate::limits::{
-    check_content, extract_ip_hash, extract_origin, ConnLimiter, ConnRateLimiter, FilterVerdict,
-};
+use crate::limits::{extract_ip_hash, extract_origin, ConnLimiter, ConnRateLimiter};
 use crate::proto::{
-    ClientToWorker, WorkerToClient, WorkerToHub, CHANNEL_BOUND, MAX_MSG_CHARS, MAX_WS_BYTES,
-    MSG_ERR_INVALID_TOKEN, MSG_ERR_NEXT_RATE, MSG_ERR_RATE, MSG_ERR_RESUME_FAILED,
-    MSG_PARTNER_JOINED, MSG_PARTNER_LEFT, MSG_PARTNER_RECONNECTED, MSG_PARTNER_RECONNECTING,
-    MSG_PONG, MSG_REQUEUE,
+    ClientToWorker, WorkerToClient, WorkerToHub, CHANNEL_BOUND, MAX_E2E_ACCEPT_B64,
+    MAX_E2E_CT_B64, MAX_E2E_FAIL_REASON, MAX_E2E_ID_B64, MAX_E2E_INIT_B64, MAX_E2E_PK_B64,
+    MAX_E2E_REAUTH_B64, MAX_WS_BYTES, MSG_ERR_E2E_LEVEL, MSG_ERR_E2E_RATE, MSG_ERR_E2E_SIZE,
+    MSG_ERR_INVALID_TOKEN, MSG_ERR_NEXT_RATE, MSG_ERR_PLAINTEXT_DISABLED, MSG_ERR_RATE,
+    MSG_ERR_RESUME_FAILED, MSG_PARTNER_JOINED_INIT, MSG_PARTNER_JOINED_RESP, MSG_PARTNER_LEFT,
+    MSG_PARTNER_RECONNECTED, MSG_PARTNER_RECONNECTING, MSG_PONG, MSG_REQUEUE,
 };
 
 const PARTNER_WAIT_TIMEOUT: Duration = Duration::from_secs(6);
@@ -262,8 +262,10 @@ impl WorkerState {
         let _ = other.room_out.try_send(room_id.clone());
         self.send_resume_token(&room_id, "a", &other.tx);
         self.send_resume_token(&room_id, "b", my_tx);
-        let _ = other.tx.try_send(Message::Text(MSG_PARTNER_JOINED.to_string()));
-        let _ = my_tx.try_send(Message::Text(MSG_PARTNER_JOINED.to_string()));
+        let _ = other
+            .tx
+            .try_send(Message::Text(MSG_PARTNER_JOINED_INIT.to_string()));
+        let _ = my_tx.try_send(Message::Text(MSG_PARTNER_JOINED_RESP.to_string()));
         Some(room_id)
     }
 }
@@ -464,11 +466,11 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<WorkerState>, ip_has
                 }
 
                 // Optimization 2: Pre-parse fast routing for lightweight hot events (no serde_json)
-                if raw.contains("\"t\":\"ping\"") {
+                if raw.len() < 48 && raw.contains("\"t\":\"ping\"") {
                     let _ = tx.try_send(Message::Text(MSG_PONG.to_string()));
                     continue;
                 }
-                if raw.contains("\"t\":\"seen\"") {
+                if raw.len() < 48 && raw.contains("\"t\":\"seen\"") {
                     if let Some(ref room_id) = current_room {
                         if let Some(partner) = state.partner_tx(room_id, my_id) {
                             let _ = partner.try_send(Message::Text(raw));
@@ -476,7 +478,7 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<WorkerState>, ip_has
                     }
                     continue;
                 }
-                if raw.contains("\"t\":\"typing\"") {
+                if raw.len() < 64 && raw.contains("\"t\":\"typing\"") {
                     if rate.allow_typing() {
                         if let Some(ref room_id) = current_room {
                             if let Some(partner) = state.partner_tx(room_id, my_id) {
@@ -535,8 +537,10 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<WorkerState>, ip_has
                         if let Some((partner_tx, _partner_ip)) = notify_pair {
                             state.send_resume_token(&room, "a", &partner_tx);
                             state.send_resume_token(&room, "b", &tx);
-                            let _ = partner_tx.try_send(Message::Text(MSG_PARTNER_JOINED.to_string()));
-                            let _ = tx.try_send(Message::Text(MSG_PARTNER_JOINED.to_string()));
+                            let _ = partner_tx
+                                .try_send(Message::Text(MSG_PARTNER_JOINED_INIT.to_string()));
+                            let _ = tx
+                                .try_send(Message::Text(MSG_PARTNER_JOINED_RESP.to_string()));
                         }
                     }
 
@@ -596,41 +600,103 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<WorkerState>, ip_has
                         }
                     }
 
-                    ClientToWorker::Msg { id, text, .. } => {
+                    ClientToWorker::Msg { .. } | ClientToWorker::React { .. } => {
+                        // Fail-closed: plaintext chat messages and reactions are disabled.
+                        // Clients must encrypt all content inside `e2e_msg` using QTala AuthSession.
+                        let _ = tx.try_send(Message::Text(MSG_ERR_PLAINTEXT_DISABLED.to_string()));
+                    }
+
+                    ClientToWorker::E2eHello { lvl, pk, id } => {
+                        if !rate.allow_e2e_handshake() {
+                            let _ = tx.try_send(Message::Text(MSG_ERR_E2E_RATE.to_string()));
+                            continue;
+                        }
+                        if lvl != "balanced" {
+                            let _ = tx.try_send(Message::Text(MSG_ERR_E2E_LEVEL.to_string()));
+                            explicit_exit = true;
+                            tokio::time::sleep(Duration::from_millis(80)).await;
+                            break;
+                        }
+                        if pk.is_empty()
+                            || pk.len() > MAX_E2E_PK_B64
+                            || id.is_empty()
+                            || id.len() > MAX_E2E_ID_B64
+                        {
+                            let _ = tx.try_send(Message::Text(MSG_ERR_E2E_SIZE.to_string()));
+                            explicit_exit = true;
+                            tokio::time::sleep(Duration::from_millis(80)).await;
+                            break;
+                        }
+                        if let Some(ref room_id) = current_room {
+                            if let Some(partner) = state.partner_tx(room_id, my_id) {
+                                let _ = partner.try_send(Message::Text(raw));
+                            }
+                        }
+                    }
+
+                    ClientToWorker::E2eInit { data } => {
+                        if !rate.allow_e2e_handshake() {
+                            let _ = tx.try_send(Message::Text(MSG_ERR_E2E_RATE.to_string()));
+                            continue;
+                        }
+                        if data.is_empty() || data.len() > MAX_E2E_INIT_B64 {
+                            let _ = tx.try_send(Message::Text(MSG_ERR_E2E_SIZE.to_string()));
+                            explicit_exit = true;
+                            tokio::time::sleep(Duration::from_millis(80)).await;
+                            break;
+                        }
+                        if let Some(ref room_id) = current_room {
+                            if let Some(partner) = state.partner_tx(room_id, my_id) {
+                                let _ = partner.try_send(Message::Text(raw));
+                            }
+                        }
+                    }
+
+                    ClientToWorker::E2eAccept { data } => {
+                        if !rate.allow_e2e_handshake() {
+                            let _ = tx.try_send(Message::Text(MSG_ERR_E2E_RATE.to_string()));
+                            continue;
+                        }
+                        if data.is_empty() || data.len() > MAX_E2E_ACCEPT_B64 {
+                            let _ = tx.try_send(Message::Text(MSG_ERR_E2E_SIZE.to_string()));
+                            explicit_exit = true;
+                            tokio::time::sleep(Duration::from_millis(80)).await;
+                            break;
+                        }
+                        if let Some(ref room_id) = current_room {
+                            if let Some(partner) = state.partner_tx(room_id, my_id) {
+                                let _ = partner.try_send(Message::Text(raw));
+                            }
+                        }
+                    }
+
+                    ClientToWorker::E2eReauthOffer { data }
+                    | ClientToWorker::E2eReauthResp { data } => {
+                        if !rate.allow_e2e_reauth() {
+                            let _ = tx.try_send(Message::Text(MSG_ERR_E2E_RATE.to_string()));
+                            continue;
+                        }
+                        if data.is_empty() || data.len() > MAX_E2E_REAUTH_B64 {
+                            let _ = tx.try_send(Message::Text(MSG_ERR_E2E_SIZE.to_string()));
+                            explicit_exit = true;
+                            tokio::time::sleep(Duration::from_millis(80)).await;
+                            break;
+                        }
+                        if let Some(ref room_id) = current_room {
+                            if let Some(partner) = state.partner_tx(room_id, my_id) {
+                                let _ = partner.try_send(Message::Text(raw));
+                            }
+                        }
+                    }
+
+                    ClientToWorker::E2eMsg { id, ct } => {
                         if !rate.allow_msg() {
                             let _ = tx.try_send(Message::Text(MSG_ERR_RATE.to_string()));
                             continue;
                         }
-                        if text.trim().is_empty() || text.chars().count() > MAX_MSG_CHARS {
+                        if ct.is_empty() || ct.len() > MAX_E2E_CT_B64 {
+                            let _ = tx.try_send(Message::Text(MSG_ERR_E2E_SIZE.to_string()));
                             continue;
-                        }
-                        if let FilterVerdict::Strike(reason) = check_content(&text) {
-                            let should_ban = rate.add_strike();
-                            if should_ban {
-                                let until = now_unix_millis()
-                                    .saturating_add(state.config.ban_duration_secs * 1000);
-                                let ban_msg = serde_json::to_string(&WorkerToClient::Ban {
-                                    until,
-                                    reason,
-                                })
-                                .unwrap_or_default();
-                                let _ = tx.try_send(Message::Text(ban_msg));
-                                let _ = state.hub_events_tx.try_send(WorkerToHub::BanIp {
-                                    ip_hash: ip_hash.clone(),
-                                    until,
-                                    reason: reason.to_string(),
-                                });
-                                explicit_exit = true;
-                                tokio::time::sleep(Duration::from_millis(80)).await;
-                                break;
-                            } else {
-                                let err = serde_json::to_string(&WorkerToClient::Error {
-                                    msg: reason,
-                                })
-                                .unwrap_or_default();
-                                let _ = tx.try_send(Message::Text(err));
-                                continue;
-                            }
                         }
 
                         // Fast zero-serde ACK so sender transitions Sending -> Sent immediately
@@ -638,7 +704,7 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<WorkerState>, ip_has
                             let _ = tx.try_send(Message::Text(ack_json));
                         }
 
-                        // Zero-copy raw JSON frame forward (deduplicated on retry ID)
+                        // Zero-copy raw ciphertext relay — server never reads or logs message content
                         if let Some(ref room_id) = current_room {
                             if !state.is_duplicate_msg(room_id, my_id, &id) {
                                 if let Some(partner) = state.partner_tx(room_id, my_id) {
@@ -648,12 +714,14 @@ async fn handle_client_socket(socket: WebSocket, state: Arc<WorkerState>, ip_has
                         }
                     }
 
-                    ClientToWorker::React { .. } => {
-                        if let Some(ref room_id) = current_room {
-                            if let Some(partner) = state.partner_tx(room_id, my_id) {
-                                let _ = partner.try_send(Message::Text(raw));
-                            }
+                    ClientToWorker::E2eFail { reason } => {
+                        // Fail-closed: any peer E2E auth/crypto failure destroys the room immediately.
+                        let _ = reason.len() <= MAX_E2E_FAIL_REASON;
+                        explicit_exit = true;
+                        if let Some(prev) = current_room.take() {
+                            state.leave_room(&prev, my_id);
                         }
+                        break;
                     }
 
                     ClientToWorker::Typing { .. } | ClientToWorker::Seen | ClientToWorker::Ping => {
