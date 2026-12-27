@@ -206,7 +206,7 @@
               </div>
 
               <div class="preview-foot">
-                <span class="preview-foot-tag">Memory only</span>
+                <span class="preview-foot-tag">QTala E2E &middot; Memory only</span>
                 <span class="preview-foot-tag is-accent">Text only &middot; 18+</span>
               </div>
             </div>
@@ -217,6 +217,13 @@
         <div class="landing-canvas">
           <!-- Privacy Guarantee Strip (outside hero, single clean row) -->
           <ul class="trust-strip" data-reveal aria-label="Privacy guarantees">
+            <li class="trust-item">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="11" width="16" height="10" rx="2"></rect>
+                <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+              </svg>
+              <span>QTala E2E encrypted</span>
+            </li>
             <li class="trust-item">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
@@ -301,12 +308,12 @@
               <article class="bento-card bento-tone-accent" data-reveal style="--reveal-delay: 70ms">
                 <div class="bento-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                    <path d="m9 12 2 2 4-4"></path>
+                    <rect x="4" y="11" width="16" height="10" rx="2"></rect>
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
                   </svg>
                 </div>
-                <h3 class="bento-title">Zero stored history</h3>
-                <p class="bento-desc">No database, no logs, no profiles. Every chat exists in memory only while the room is open.</p>
+                <h3 class="bento-title">QTala E2E + zero history</h3>
+                <p class="bento-desc">Ephemeral keys are generated in your browser via WASM (Balanced &middot; Cat 5). Kotha relays ciphertext only and stores no logs or database.</p>
               </article>
 
               <article class="bento-card bento-tone-surface" data-reveal style="--reveal-delay: 140ms">
@@ -321,13 +328,13 @@
 
               <article class="bento-card bento-wide bento-tone-raised" data-reveal style="--reveal-delay: 210ms">
                 <div class="bento-chip-row" aria-hidden="true">
+                  <span class="filter-chip">Ciphertext relay</span>
                   <span class="filter-chip">Links blocked</span>
                   <span class="filter-chip">Phone # filtered</span>
-                  <span class="filter-chip">Spam guard</span>
                   <span class="filter-chip">12h bot shield</span>
                 </div>
                 <h3 class="bento-title">Cleaner, safer conversations</h3>
-                <p class="bento-desc">Automated filters drop links, phone numbers, and abuse before they land. One Cloudflare Turnstile check keeps bots out for 12 hours.</p>
+                <p class="bento-desc">Safety checks run in your browser before encryption so the relay never reads your messages. Plaintext frames are rejected fail-closed.</p>
               </article>
             </div>
           </section>
@@ -354,6 +361,14 @@
                   <span class="faq-chevron" aria-hidden="true"></span>
                 </summary>
                 <p class="faq-a">No. Kotha requires zero signup or profile. Just confirm you are 18+, pass one quick human check, and start chatting immediately.</p>
+              </details>
+
+              <details class="faq-item">
+                <summary class="faq-q">
+                  <span>How does QTala end-to-end encryption work?</span>
+                  <span class="faq-chevron" aria-hidden="true"></span>
+                </summary>
+                <p class="faq-a">When matched, both browsers run QTala v0.11.0 (Balanced &middot; NIST Cat 5: ML-KEM-1024 + X25519, ML-DSA-87 + Ed25519, AES-256-GCM) via self-hosted WASM with ephemeral per-session keys, per-message ratcheting, periodic re-handshake, and a shared verification fingerprint. The server relays ciphertext only and rejects plaintext. Honest note: QTala v0.11.0 is not yet independently audited and not 1.0 (OTF Security Lab #24988 under review).</p>
               </details>
 
               <details class="faq-item">
